@@ -1,6 +1,7 @@
 package fr.cnrs.opentypo.presentation.bean;
 
-import fr.cnrs.opentypo.application.dto.EntityStatusEnum;
+import fr.cnrs.opentypo.application.dto.EntitySearchSecurityContext;
+import fr.cnrs.opentypo.application.service.EntitySearchService;
 import fr.cnrs.opentypo.common.constant.EntityConstants;
 import fr.cnrs.opentypo.domain.entity.Entity;
 import fr.cnrs.opentypo.domain.entity.Label;
@@ -19,12 +20,8 @@ import lombok.extern.slf4j.Slf4j;
 import jakarta.faces.model.SelectItem;
 import java.io.Serializable;
 import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
-import java.util.stream.Collectors;
 
 
 @Slf4j
@@ -33,6 +30,9 @@ import java.util.stream.Collectors;
 @SessionScoped
 @Named("searchBean")
 public class SearchBean implements Serializable {
+
+    @Inject
+    private EntitySearchService entitySearchService;
 
     @Inject
     private EntityRepository entityRepository;
@@ -292,172 +292,87 @@ public class SearchBean implements Serializable {
     }
 
     /**
-     * Récupère récursivement toutes les entités d'une collection (référentiels, catégories, groupes, séries, types)
-     */
-    private Set<Entity> getAllEntitiesInCollection(Entity collection) {
-        Set<Entity> allEntities = new HashSet<>();
-        Set<Long> processedIds = new HashSet<>(); // Pour éviter les boucles infinies
-        getAllEntitiesInCollectionRecursive(collection, allEntities, processedIds);
-        return allEntities;
-    }
-    
-    /**
-     * Méthode récursive helper pour éviter les boucles infinies
-     */
-    private void getAllEntitiesInCollectionRecursive(Entity entity, Set<Entity> allEntities, Set<Long> processedIds) {
-        if (entity == null || entity.getId() == null) {
-            return;
-        }
-        
-        // Éviter les boucles infinies
-        if (processedIds.contains(entity.getId())) {
-            return;
-        }
-        
-        processedIds.add(entity.getId());
-        allEntities.add(entity);
-        
-        try {
-            // Récupérer tous les enfants directs
-            List<Entity> children = entityRelationRepository.findChildrenByParent(entity);
-            
-            // Pour chaque enfant, récursivement récupérer ses descendants
-            for (Entity child : children) {
-                if (child != null && child.getId() != null) {
-                    getAllEntitiesInCollectionRecursive(child, allEntities, processedIds);
-                }
-            }
-        } catch (Exception e) {
-            log.error("Erreur lors de la récupération récursive des entités pour l'entité: {}", entity.getCode(), e);
-        }
-    }
-
-    /**
-     * Valide que le terme de recherche a au moins 2 caractères
-     */
-    public boolean isValidSearchTerm() {
-        return searchTerm != null && searchTerm.trim().length() >= 2;
-    }
-
-    /**
-     * Effectue la recherche dans les entités
+     * Effectue la recherche via {@code fn_entity_search} (PostgreSQL).
      */
     public void applySearch() {
         try {
             syncStatutFilterForAuthentication();
-
-            // Initialiser la liste des résultats
             searchResults = new ArrayList<>();
-            
-            // Vérifier que le terme de recherche n'est pas vide et a au moins 2 caractères
+
             if (searchTerm == null || searchTerm.trim().isEmpty()) {
                 log.warn("Terme de recherche vide");
                 return;
             }
-            
+
             String trimmedSearchTerm = searchTerm.trim();
-            
-            // Validation : minimum 2 caractères
             if (trimmedSearchTerm.length() < 2) {
                 log.warn("Terme de recherche trop court (minimum 2 caractères requis)");
                 return;
             }
-            
-            log.debug("Début de la recherche avec le terme: '{}', type: '{}', statut: '{}', typeFilter: '{}'",
-                     trimmedSearchTerm, searchTypeFilter, statutFilter, typeFilter);
-            
-            // Effectuer la recherche selon le type de recherche (code + labels selon langue)
-            List<Entity> allMatchingEntities;
-            
-            switch (searchTypeFilter != null ? searchTypeFilter : "CONTAINS") {
-                case "STARTS_WITH":
-                    allMatchingEntities = entityRepository.searchByCodeOrLabelStartsWith(trimmedSearchTerm, langSelected);
-                    break;
-                case "EXACT":
-                    allMatchingEntities = entityRepository.searchByCodeOrLabelExact(trimmedSearchTerm, langSelected);
-                    break;
-                case "CONTAINS":
-                default:
-                    allMatchingEntities = entityRepository.searchByCodeOrLabelContains(trimmedSearchTerm, langSelected);
-                    break;
+
+            ApplicationBean appBean = applicationBeanProvider.get();
+            EntitySearchSecurityContext security = appBean != null
+                    ? appBean.getEntitySearchSecurityContext()
+                    : new EntitySearchSecurityContext(false, false, new long[0]);
+
+            Long collectionId = resolveCollectionFilterId();
+            String matchMode = searchTypeFilter != null ? searchTypeFilter : "CONTAINS";
+            String effectiveTypeFilter = typeFilter != null && !typeFilter.isBlank() ? typeFilter : null;
+            String effectiveStatutFilter = getEffectiveStatutFilter();
+            if (effectiveStatutFilter != null && effectiveStatutFilter.isBlank()) {
+                effectiveStatutFilter = null;
             }
-            
-            log.debug("Nombre d'entités trouvées par la requête: {}", allMatchingEntities != null ? allMatchingEntities.size() : 0);
-            
-            // Filtrer selon les critères
-            List<Entity> filtered = new ArrayList<>();
-            if (allMatchingEntities != null) {
-                filtered = allMatchingEntities.stream()
-                    .filter(e -> e != null)
-                    // Filtre global d'autorisation (publique / groupe / user_permission / REFUSED)
-                    .filter(e -> applicationBeanProvider.get() == null || applicationBeanProvider.get().isEntityVisibleForCurrentUser(e))
-                    // Filtre par type d'entité
-                    .filter(e -> {
-                        if (typeFilter == null || typeFilter.isEmpty()) {
-                            return true; // Tous les types
-                        }
-                        return e.getEntityType() != null && typeFilter.equals(e.getEntityType().getCode());
-                    })
-                    // Filtre par statut (hors ligne : publié uniquement ; connecté : selon le filtre)
-                    .filter(e -> matchesStatutFilter(e, getEffectiveStatutFilter()))
-                    // Filtre par collection si sélectionnée
-                    .filter(e -> {
-                        if (collectionSelected == null || collectionSelected.isEmpty()) {
-                            return true; // Toutes les collections
-                        }
-                        // Si une collection est sélectionnée, vérifier si l'entité appartient à cette collection
-                        try {
-                            if (collections == null) {
-                                loadCollections();
-                            }
-                            
-                            final String collectionCode;
-                            if (collectionSelected.startsWith("COL:")) {
-                                collectionCode = collectionSelected.substring(4);
-                            } else if (collectionSelected.startsWith("REF:")) {
-                                String[] parts = collectionSelected.split(":", 3);
-                                if (parts.length == 3) {
-                                    collectionCode = parts[1];
-                                } else {
-                                    collectionCode = null;
-                                }
-                            } else {
-                                collectionCode = collectionSelected;
-                            }
-                            
-                            if (collectionCode != null) {
-                                final String finalCollectionCode = collectionCode;
-                                Entity selectedCollection = collections.stream()
-                                    .filter(c -> c != null && c.getCode() != null && c.getCode().equals(finalCollectionCode))
-                                    .findFirst()
-                                    .orElse(null);
-                                
-                                if (selectedCollection != null) {
-                                    Set<Entity> collectionEntities = getAllEntitiesInCollection(selectedCollection);
-                                    return collectionEntities.contains(e);
-                                }
-                            }
-                            return false;
-                        } catch (Exception ex) {
-                            log.error("Erreur lors du filtrage par collection", ex);
-                            return true; // En cas d'erreur, inclure l'entité
-                        }
-                    })
-                    .collect(Collectors.toList());
-            }
-            
-            // Trier par ordre alphabétique décroissant (Z à A)
-            filtered.sort(Comparator.comparing((Entity e) -> 
-                e.getNom() != null ? e.getNom().toLowerCase() : "").reversed());
-            
-            searchResults = filtered;
-            
+
+            log.debug("Recherche fn_entity_search term='{}' mode={} statut={} type={} collectionId={}",
+                    trimmedSearchTerm, matchMode, effectiveStatutFilter, effectiveTypeFilter, collectionId);
+
+            searchResults = entitySearchService.search(
+                    trimmedSearchTerm,
+                    langSelected,
+                    matchMode,
+                    effectiveTypeFilter,
+                    effectiveStatutFilter,
+                    collectionId,
+                    security,
+                    500);
+
             log.info("Recherche effectuée : {} résultats trouvés", searchResults.size());
-            
+
         } catch (Exception e) {
             log.error("Erreur lors de la recherche", e);
             searchResults = new ArrayList<>();
-            // Ne pas propager l'exception pour éviter de casser l'interface
+        }
+    }
+
+    /** Résout l'identifiant collection pour le filtre SQL (sous-arbre en 1 CTE). */
+    private Long resolveCollectionFilterId() {
+        if (collectionSelected == null || collectionSelected.isBlank()) {
+            return null;
+        }
+        try {
+            if (collections == null) {
+                loadCollections();
+            }
+            final String collectionCode;
+            if (collectionSelected.startsWith("COL:")) {
+                collectionCode = collectionSelected.substring(4);
+            } else if (collectionSelected.startsWith("REF:")) {
+                String[] parts = collectionSelected.split(":", 3);
+                collectionCode = parts.length == 3 ? parts[1] : null;
+            } else {
+                collectionCode = collectionSelected;
+            }
+            if (collectionCode == null) {
+                return null;
+            }
+            return collections.stream()
+                    .filter(c -> c != null && collectionCode.equals(c.getCode()))
+                    .map(Entity::getId)
+                    .findFirst()
+                    .orElse(null);
+        } catch (Exception ex) {
+            log.error("Erreur résolution collection pour recherche", ex);
+            return null;
         }
     }
     
@@ -683,21 +598,8 @@ public class SearchBean implements Serializable {
         return statutFilter != null ? statutFilter : "";
     }
 
-    private static boolean matchesStatutFilter(Entity entity, String filter) {
-        if (filter == null || filter.isEmpty()) {
-            return true;
-        }
-        String statut = entity.getStatut();
-        if ("public".equals(filter)) {
-            return EntityStatusEnum.PUBLIQUE.name().equals(statut);
-        }
-        if ("prive".equals(filter)) {
-            return EntityStatusEnum.PRIVEE.name().equals(statut);
-        }
-        if ("brouillon".equals(filter)) {
-            return EntityStatusEnum.PROPOSITION.name().equals(statut);
-        }
-        return true;
+    public boolean isValidSearchTerm() {
+        return searchTerm != null && searchTerm.trim().length() >= 2;
     }
 
     /**

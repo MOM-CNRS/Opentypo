@@ -1,6 +1,7 @@
 package fr.cnrs.opentypo.presentation.bean;
 
 import fr.cnrs.opentypo.application.dto.CatalogNavigationCache;
+import fr.cnrs.opentypo.application.dto.EntitySearchSecurityContext;
 import fr.cnrs.opentypo.application.dto.EntityCatalogChildren;
 import fr.cnrs.opentypo.application.dto.EntityCatalogContext;
 import fr.cnrs.opentypo.application.dto.EntityStatusEnum;
@@ -489,6 +490,23 @@ public class ApplicationBean implements Serializable {
             }
         }
         return ids;
+    }
+
+    /**
+     * Contexte de visibilité pour {@code fn_entity_search} (1 requête SQL, sans filtrage Java).
+     */
+    public EntitySearchSecurityContext getEntitySearchSecurityContext() {
+        boolean authenticated = loginBean != null && loginBean.isAuthenticated();
+        boolean admin = loginBean != null && loginBean.isAdminTechniqueOrFonctionnel();
+        long[] allowedIds = getAllowedCollectionIdsForCurrentUser().stream()
+                .mapToLong(Long::longValue)
+                .toArray();
+        return new EntitySearchSecurityContext(authenticated, admin, allowedIds);
+    }
+
+    /** Cible AJAX recherche : panneau résultats uniquement. */
+    public String getSearchNavigationAjaxUpdate() {
+        return ":panelRight :searchForm";
     }
 
     /**

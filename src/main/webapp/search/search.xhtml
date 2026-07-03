@@ -76,7 +76,7 @@
                                  aria-label="#{msg['search.submit.ariaLabel']}"
                                  actionListener="#{searchBean.applySearch()}"
                                  process="@form" 
-                                 update=":centerContent, :searchForm"
+                                 update="#{applicationBean.searchNavigationAjaxUpdate}"
                                  oncomplete="if(typeof SearchPage !== 'undefined' &amp;&amp; SearchPage.onSearchComplete) SearchPage.onSearchComplete();"
                                  title="#{msg['search.submit.title']}"/>
             </div>

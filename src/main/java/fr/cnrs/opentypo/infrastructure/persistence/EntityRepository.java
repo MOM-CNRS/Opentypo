@@ -434,6 +434,35 @@ public interface EntityRepository extends JpaRepository<Entity, Long> {
     Optional<String> loadTypologyImportLookupJsonByReferenceId(@Param("referenceId") Long referenceId);
 
     /**
+     * Recherche catalogue via {@code fn_entity_search} (texte, filtres, visibilité, cartes légères).
+     */
+    @Query(value = """
+            SELECT fn_entity_search(
+                :searchTerm,
+                :langCode,
+                :matchMode,
+                :typeCode,
+                :statutFilter,
+                :collectionId,
+                :isAuthenticated,
+                :isAdmin,
+                CAST(:allowedCollectionIds AS bigint[]),
+                :resultLimit
+            )::text
+            """, nativeQuery = true)
+    Optional<String> searchEntitiesJson(
+            @Param("searchTerm") String searchTerm,
+            @Param("langCode") String langCode,
+            @Param("matchMode") String matchMode,
+            @Param("typeCode") String typeCode,
+            @Param("statutFilter") String statutFilter,
+            @Param("collectionId") Long collectionId,
+            @Param("isAuthenticated") boolean isAuthenticated,
+            @Param("isAdmin") boolean isAdmin,
+            @Param("allowedCollectionIds") String allowedCollectionIds,
+            @Param("resultLimit") int resultLimit);
+
+    /**
      * Code du type d'entité (lookup léger avant chargement catalogue).
      */
     @Query("SELECT e.entityType.code FROM Entity e WHERE e.id = :id")
