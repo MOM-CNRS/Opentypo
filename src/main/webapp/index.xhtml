@@ -16,48 +16,36 @@
         <!-- 2. Contenu principal (arbre + zone centrale + résultats recherche) -->
         <h:panelGroup id="centerContent" class="app-content" style="height: 100%">
 
-            <!-- 2.1 Panneau arbre (gauche) - désactivé en mode modification -->
-            <h:panelGroup id="leftTreePanel" styleClass="left-tree #{entityUpdateBean.editingEntity ? 'left-tree-disabled' : ''}" rendered="#{applicationBean.showTreePanel}">
+            <!-- 2.1 Panneau arbre (gauche) - toujours dans le DOM ; masqué sur l'accueil typologies -->
+            <h:panelGroup id="leftTreePanel"
+                          layout="block"
+                          styleClass="left-tree #{entityUpdateBean.editingEntity ? 'left-tree-disabled' : ''} #{applicationBean.showTreePanel ? '' : 'left-tree-home-hidden'}">
                 <ui:include src="tree/tree.xhtml"/>
             </h:panelGroup>
 
             <!-- 2.2 Zone centrale : présentation + cartes collections OU panneaux détail -->
             <h:panelGroup id="rightTreePanel" styleClass="center-content">
-                <h:panelGroup id="cardsContainer" rendered="#{applicationBean.showCollectionsPanel}">
+                <h:panelGroup id="cardsContainer" layout="block"
+                              styleClass="#{applicationBean.showCollectionsPanel ? '' : 'catalog-home-hidden'}">
                     <ui:include src="index/sections/site-presentation.xhtml"/>
                     <ui:include src="index/sections/collections-panel.xhtml"/>
                 </h:panelGroup>
 
                 <!-- 2.3 Panneaux de détail (référentiel, catégorie, groupe, série, type) -->
-                <div id="contentPanelsWrapper" class="content-panels-wrapper">
-                    <h:panelGroup id="contentPanels" rendered="#{applicationBean.isShowDetail()}" layout="block" class="info-concept">
+                <h:panelGroup id="catalogDetailPanel" layout="block">
+                    <div id="contentPanelsWrapper" class="content-panels-wrapper">
+                        <h:panelGroup id="contentPanels" rendered="#{applicationBean.isShowDetail()}" layout="block" class="info-concept">
 
-                        <ui:include src="details/breadCrumb.xhtml"/>
-
-                        <h:panelGroup rendered="#{applicationBean.showReferencesPanel}">
-                            <ui:include src="details/collections/collection.xhtml"/>
+                        <h:panelGroup id="catalogBreadCrumb" layout="block">
+                            <ui:include src="details/breadCrumb.xhtml"/>
                         </h:panelGroup>
 
-                        <h:panelGroup rendered="#{applicationBean.showReferencePanel}">
-                            <ui:include src="details/references/reference.xhtml"/>
+                        <h:panelGroup id="catalogActiveDetailPanel" layout="block"
+                                      rendered="#{applicationBean.activeCatalogDetailInclude != null}">
+                            <ui:include src="#{applicationBean.activeCatalogDetailInclude}"/>
                         </h:panelGroup>
 
-                        <h:panelGroup rendered="#{applicationBean.showCategoryPanel}">
-                            <ui:include src="details/categories/category.xhtml"/>
-                        </h:panelGroup>
-
-                        <h:panelGroup rendered="#{applicationBean.isShowGroupePanel()}">
-                            <ui:include src="details/groups/groupe.xhtml"/>
-                        </h:panelGroup>
-
-                        <h:panelGroup rendered="#{applicationBean.showSeriePanel}">
-                            <ui:include src="details/series/serie.xhtml"/>
-                        </h:panelGroup>
-
-                        <h:panelGroup rendered="#{applicationBean.showTypePanel}">
-                            <ui:include src="details/type/type.xhtml"/>
-                        </h:panelGroup>
-
+                        <h:panelGroup id="catalogDetailMeta" layout="block">
                         <ui:include src="details/communs/entity-audit-dates.xhtml"/>
 
                         <!-- Boutons Publier / Refuser pour entité en statut PROPOSITION -->
@@ -79,21 +67,37 @@
                                                  action="#{applicationBean.prepareConfirmPropositionAction(false)}"/>
                             </div>
                         </h:form>
+                        </h:panelGroup>
 
-                        <!-- Dialog paramétrage OpenTheso (utilisé par collection et groupe) -->
-                        <ui:include src="details/communs/collectionParametrageDialog.xhtml"/>
-                        <ui:include src="details/communs/collectionBibliographieParametrageDialog.xhtml"/>
-                        <ui:include src="details/communs/collectionArkParametrageDialog.xhtml"/>
-                        <ui:include src="details/communs/confirmVisibilityChangeDialog.xhtml"/>
-                        <ui:include src="details/communs/confirmPropositionActionDialog.xhtml"/>
-                        <ui:include src="dialogs/typeDialog.xhtml"/>
-                        <ui:include src="dialogs/serieDialog.xhtml"/>
-                        <ui:include src="dialogs/moveTypeDialog.xhtml"/>
-                        <ui:include src="dialogs/duplicateTypeDialog.xhtml"/>
-                        <ui:include src="dialogs/confirmMoveTypeDialog.xhtml"/>
-                    </h:panelGroup>
-                </div>
+                        </h:panelGroup>
+                    </div>
+                </h:panelGroup>
+
             </h:panelGroup>
+
+            <!-- Dialogs hors zone AJAX navigation (jamais re-rendus au clic cartes / arbre). -->
+            <h:panelGroup id="catalogDetailDialogs" layout="block">
+                <ui:include src="details/communs/collectionParametrageDialog.xhtml"/>
+                <ui:include src="details/communs/collectionBibliographieParametrageDialog.xhtml"/>
+                <ui:include src="details/communs/collectionArkParametrageDialog.xhtml"/>
+                <ui:include src="details/communs/confirmVisibilityChangeDialog.xhtml"/>
+                <ui:include src="details/communs/confirmPropositionActionDialog.xhtml"/>
+                <ui:include src="dialogs/typeDialog.xhtml"/>
+                <ui:include src="dialogs/serieDialog.xhtml"/>
+                <ui:include src="dialogs/moveTypeDialog.xhtml"/>
+                <ui:include src="dialogs/duplicateTypeDialog.xhtml"/>
+                <ui:include src="dialogs/confirmMoveTypeDialog.xhtml"/>
+                <ui:include src="details/references/referenceDialog.xhtml"/>
+            </h:panelGroup>
+
+            <!-- Préchargement shell catalogue au survol des cartes typologie -->
+            <h:form id="catalogPreloadForm" styleClass="utility-hidden">
+                <p:remoteCommand name="preloadCatalogShell"
+                                 action="#{applicationBean.preloadCatalogNavigationShell}"
+                                 process="@this"
+                                 update="@none"
+                                 global="false"/>
+            </h:form>
 
             <!-- 2.4 Formulaires cachés pour l'arbre (sélection, dépliage) -->
             <h:form id="treeSelectForm" styleClass="utility-hidden">
@@ -102,7 +106,7 @@
                                 styleClass="utility-hidden"
                                 action="#{treeBean.selectEntityById}"
                                 process="@this treeEntityId"
-                                update=":contentPanels :treeLoadChildrenFragment"
+                                update="#{applicationBean.catalogTreeNavigationAjaxUpdate}"
                                 ajax="true"
                                 onstart="if(typeof showPanelLoading === 'function') showPanelLoading('contentPanelsWrapper', 'Chargement...', 'spinner');"
                                 oncomplete="setTimeout(function(){ var selInp=document.querySelector('[id$=treeEntityId]'); var selEid=selInp?selInp.value:null; if(typeof injectTreeChildrenFragment==='function'&amp;&amp;selEid){injectTreeChildrenFragment(selEid);} if(typeof hidePanelLoading === 'function') hidePanelLoading(); if(typeof window.scrollToTopAll === 'function') window.scrollToTopAll(); if(typeof applyTreeSelectionHighlight === 'function') applyTreeSelectionHighlight(); if(typeof initDescriptionExpand === 'function') { initDescriptionExpand(); setTimeout(initDescriptionExpand, 300); } var code = (typeof window.__pendingUrlCode !== 'undefined' &amp;&amp; window.__pendingUrlCode) ? window.__pendingUrlCode : (typeof getEntityCodeFromHighlightedTreeNode === 'function' ? getEntityCodeFromHighlightedTreeNode() : ''); if(typeof updateBrowserUrlAfterNavigation === 'function') updateBrowserUrlAfterNavigation(code); window.__pendingUrlCode = undefined; }, 250);"

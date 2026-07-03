@@ -48,37 +48,48 @@ public class TreeService implements Serializable {
             DefaultTreeNode empty = new DefaultTreeNode("root", null);
             return empty;
         }
-        Long rootId = collection.getId();
-
         try {
             List<Entity> directChildren = entityRelationRepository.findChildrenByParentOrdered(collection);
-
-            Entity rootEntity = collection;
-            if (rootEntity.getEntityType() == null) {
-                List<Entity> rootList = entityRepository.findByIdInWithEntityType(List.of(rootId));
-                if (!rootList.isEmpty()) rootEntity = rootList.get(0);
-            }
-
-            String rootLabel = rootEntity.getNom() != null ? rootEntity.getNom() : "Collection";
-            DefaultTreeNode rootNode = new DefaultTreeNode(rootLabel, null);
-            rootNode.setData(rootEntity);
-
-            for (Entity childEntity : directChildren) {
-                String label = childEntity.getNom() != null ? childEntity.getNom() : childEntity.getCode();
-                if (label == null) label = "?";
-                DefaultTreeNode childNode = new DefaultTreeNode(label, rootNode);
-                childNode.setData(childEntity);
-            }
-
-            log.debug("Arbre (enfants directs uniquement) chargé pour la collection {} : {} enfants",
-                    rootId, directChildren.size());
-            return rootNode;
+            return buildRootWithDirectChildren(collection, directChildren);
         } catch (Exception e) {
-            log.error("Erreur lors du chargement de l'arbre (enfants directs) pour la collection {}", rootId, e);
+            log.error("Erreur lors du chargement de l'arbre (enfants directs) pour la collection {}", collection.getId(), e);
             DefaultTreeNode fallback = new DefaultTreeNode(collection.getNom() != null ? collection.getNom() : "Collection", null);
             fallback.setData(collection);
             return fallback;
         }
+    }
+
+    /**
+     * Construit la racine de l'arbre à partir d'enfants déjà chargés (cache navigation catalogue).
+     */
+    public TreeNode buildRootWithDirectChildren(Entity collection, List<Entity> directChildren) {
+        if (collection == null || collection.getId() == null) {
+            return new DefaultTreeNode("root", null);
+        }
+        Long rootId = collection.getId();
+        Entity rootEntity = collection;
+        if (rootEntity.getEntityType() == null) {
+            List<Entity> rootList = entityRepository.findByIdInWithEntityType(List.of(rootId));
+            if (!rootList.isEmpty()) {
+                rootEntity = rootList.get(0);
+            }
+        }
+        String rootLabel = rootEntity.getNom() != null ? rootEntity.getNom() : "Collection";
+        DefaultTreeNode rootNode = new DefaultTreeNode(rootLabel, null);
+        rootNode.setData(rootEntity);
+        if (directChildren != null) {
+            for (Entity childEntity : directChildren) {
+                String label = childEntity.getNom() != null ? childEntity.getNom() : childEntity.getCode();
+                if (label == null) {
+                    label = "?";
+                }
+                DefaultTreeNode childNode = new DefaultTreeNode(label, rootNode);
+                childNode.setData(childEntity);
+            }
+        }
+        log.debug("Arbre (enfants directs depuis cache) pour la collection {} : {} enfants",
+                rootId, directChildren != null ? directChildren.size() : 0);
+        return rootNode;
     }
 
     /**

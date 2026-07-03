@@ -11,9 +11,9 @@
                     <p:commandLink styleClass="breadcrumb-link breadcrumb-link-home"
                                    action="#{applicationBean.showCollections(entityUpdateBean)}"
                                    process="@this"
-                                   update=":centerContent :selectedEntityLabel :searchForm :growl"
+                                   update="#{applicationBean.collectionsHomeNavigationAjaxUpdate} :growl"
                                    onstart="showLoading('Chargement...', 'spinner');"
-                                   oncomplete="hideLoading(); if(typeof window.scrollToTopAll==='function') window.scrollToTopAll(); if(typeof updateBrowserUrlAfterNavigation==='function') updateBrowserUrlAfterNavigation('');"
+                                   oncomplete="hideLoading(); if(typeof reconcileCatalogLayoutAfterNavigation==='function') reconcileCatalogLayoutAfterNavigation(); if(typeof window.scrollToTopAll==='function') window.scrollToTopAll(); if(typeof updateBrowserUrlAfterNavigation==='function') updateBrowserUrlAfterNavigation('');"
                                    onerror="forceHideLoading();">
                         <i class="pi pi-home" aria-hidden="true" />
                         <span class="breadcrumb-link-text">Accueil</span>

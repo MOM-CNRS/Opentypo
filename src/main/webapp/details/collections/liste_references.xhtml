@@ -73,7 +73,7 @@
                 <ui:repeat value="#{applicationBean.paginatedReferences}" var="reference">
                     <p:commandLink action="#{applicationBean.showReferenceDetailById(reference.id)}"
                                    process="@this"
-                                   update=":contentPanels :leftTreePanel"
+                                   update="#{applicationBean.catalogListNavigationAjaxUpdate}"
                                    pt:data-entity-code="#{reference.code}"
                                    onclick="window.__pendingUrlCode = this.getAttribute('data-entity-code') || '';"
                                    onstart="showLoading('#{msg['list.references.loading']}', 'spinner');"

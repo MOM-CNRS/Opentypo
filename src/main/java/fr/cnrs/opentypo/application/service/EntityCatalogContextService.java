@@ -56,11 +56,21 @@ public class EntityCatalogContextService {
 
     @Transactional(readOnly = true)
     public Optional<EntityCatalogContext> loadShell(Long entityId) {
+        return loadShell(entityId, false);
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<EntityCatalogContext> loadShell(Long entityId, boolean includeChildren) {
+        return loadShell(entityId, includeChildren, false);
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<EntityCatalogContext> loadShell(Long entityId, boolean includeChildren, boolean includeFullEntity) {
         if (entityId == null) {
             return Optional.empty();
         }
         try {
-            return entityRepository.loadCatalogShellJsonById(entityId)
+            return entityRepository.loadCatalogShellJsonById(entityId, includeChildren, includeFullEntity)
                     .filter(json -> json != null && !json.isBlank() && !"null".equalsIgnoreCase(json.trim()))
                     .map(this::parseAndHydrate);
         } catch (Exception ex) {

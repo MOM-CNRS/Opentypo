@@ -396,10 +396,13 @@ public interface EntityRepository extends JpaRepository<Entity, Long> {
     Optional<String> loadCatalogContextJsonById(@Param("id") Long id, @Param("includeChildren") boolean includeChildren);
 
     /**
-     * Shell navigation (identité + fil d'Ariane) via {@code fn_entity_catalog_shell}.
+     * Shell navigation (identité + fil d'Ariane, enfants / full optionnels) via {@code fn_entity_catalog_shell}.
      */
-    @Query(value = "SELECT fn_entity_catalog_shell(:id)::text", nativeQuery = true)
-    Optional<String> loadCatalogShellJsonById(@Param("id") Long id);
+    @Query(value = "SELECT fn_entity_catalog_shell(:id, :includeChildren, :includeFullEntity)::text", nativeQuery = true)
+    Optional<String> loadCatalogShellJsonById(
+            @Param("id") Long id,
+            @Param("includeChildren") boolean includeChildren,
+            @Param("includeFullEntity") boolean includeFullEntity);
 
     /**
      * Enfants légers pour listes catalogue via {@code fn_entity_children_for_catalog}.

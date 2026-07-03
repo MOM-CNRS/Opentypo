@@ -50,6 +50,9 @@ public interface EntityRelationRepository extends JpaRepository<EntityRelation, 
     @Query("SELECT er.parent FROM EntityRelation er WHERE er.child = :child")
     List<Entity> findParentsByChild(@Param("child") Entity child);
 
+    @Query("SELECT er.parent.id FROM EntityRelation er WHERE er.child.id = :childId")
+    List<Long> findParentIdsByChildId(@Param("childId") Long childId);
+
     /**
      * Trouve tous les enfants d'un type spécifique pour un parent donné
      */

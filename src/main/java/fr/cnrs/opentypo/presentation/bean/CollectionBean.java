@@ -230,14 +230,15 @@ public class CollectionBean implements Serializable {
         if (collection == null) {
             return;
         }
+
         applicationBean.navigateToCatalogEntity(collection);
 
         Entity refreshedCollection = applicationBean.getSelectedEntity();
         if (refreshedCollection != null && refreshedCollection.getCode() != null) {
             searchBean.setCollectionSelected("COL:" + refreshedCollection.getCode());
         }
-
-        treeBean.initializeTreeWithCollection();
+        updateCollectionLanguage(applicationBean);
+        treeBean.initializeTreeWithCollectionIfNeeded();
     }
 
     /**

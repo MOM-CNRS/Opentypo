@@ -1,5 +1,6 @@
 package fr.cnrs.opentypo.presentation.bean;
 
+import fr.cnrs.opentypo.application.dto.CatalogNavigationCache;
 import fr.cnrs.opentypo.application.dto.EntityCatalogChildren;
 import fr.cnrs.opentypo.application.dto.EntityCatalogContext;
 import fr.cnrs.opentypo.application.dto.EntityStatusEnum;
@@ -30,6 +31,7 @@ import fr.cnrs.opentypo.domain.entity.Langue;
 import fr.cnrs.opentypo.domain.entity.Parametrage;
 import fr.cnrs.opentypo.domain.entity.UserPermission;
 import fr.cnrs.opentypo.domain.entity.Utilisateur;
+import fr.cnrs.opentypo.infrastructure.config.OpentypoCatalogProperties;
 import fr.cnrs.opentypo.infrastructure.persistence.AuteurRepository;
 import fr.cnrs.opentypo.infrastructure.persistence.CaracteristiquePhysiqueMonnaieRepository;
 import fr.cnrs.opentypo.infrastructure.persistence.CaracteristiquePhysiqueRepository;
@@ -225,6 +227,9 @@ public class ApplicationBean implements Serializable {
     @Autowired
     private ArkIdentifierService arkIdentifierService;
 
+    @Autowired
+    private OpentypoCatalogProperties catalogProperties;
+
     private static final DateTimeFormatter ENTITY_AUDIT_DATETIME_FORMAT =
             DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
 
@@ -243,6 +248,9 @@ public class ApplicationBean implements Serializable {
 
     /** Enfants par parent (cache arbre + expandPath sans requêtes redondantes). */
     private Map<Long, List<Entity>> childrenByParentId = new HashMap<>();
+
+    /** Cache LRU session des contextes shell catalogue (re-visite sans SQL). */
+    private transient CatalogNavigationCache catalogNavigationCache;
 
     /** Cache requête Zotero (évite des appels HTTP répétés lors du rendu JSF). */
     private Long cachedZoteroEntityId;
@@ -1675,6 +1683,29 @@ public class ApplicationBean implements Serializable {
     public boolean isShowTypePanel() { return panelState.isShowTypePanel(); }
     public boolean isShowTreePanel() { return panelState.isShowTreePanel(); }
 
+    /** Chemin Facelets du panneau détail actif (un seul include rendu par navigation). */
+    public String getActiveCatalogDetailInclude() {
+        if (panelState.isShowReferencesPanel()) {
+            return "details/collections/collection.xhtml";
+        }
+        if (panelState.isShowReferencePanel()) {
+            return "details/references/reference.xhtml";
+        }
+        if (panelState.isShowCategoryPanel()) {
+            return "details/categories/category.xhtml";
+        }
+        if (panelState.isShowGroupePanel()) {
+            return "details/groups/groupe.xhtml";
+        }
+        if (panelState.isShowSeriePanel()) {
+            return "details/series/serie.xhtml";
+        }
+        if (panelState.isShowTypePanel()) {
+            return "details/type/type.xhtml";
+        }
+        return null;
+    }
+
     /**
      * Charge les langues depuis la base de données
      */
@@ -2072,19 +2103,45 @@ public class ApplicationBean implements Serializable {
         entityDetailHeavyPendingLoad = false;
 
         if (shouldUseCatalogShell(typeCode)) {
-            Optional<EntityCatalogContext> shell = entityCatalogContextService.loadShell(entityId);
+            // Shell léger (sans enfants) : 1 requête SQL rapide ; listes + arbre enrichis via autoRun lazy.
+            boolean includeChildrenInShell = false;
+            boolean includeFullEntity = needsHeavyDetailLazyLoad(typeCode);
+            if (isCatalogNavigationCacheEnabled()) {
+                Optional<EntityCatalogContext> cached =
+                        catalogNavigationCache().get(entityId, includeChildrenInShell, includeFullEntity);
+                if (cached.isPresent()) {
+                    if (log.isDebugEnabled()) {
+                        log.debug("Navigation catalogue cache hit id={} type={} enfants={} full={}",
+                                entityId, typeCode, includeChildrenInShell, includeFullEntity);
+                    }
+                    applyCatalogContext(cached.get(), shouldDeferChildrenListLoad(cached.get()));
+                    entityDetailHeavyPendingLoad = false;
+                    return;
+                }
+            }
+            long loadStartNs = System.nanoTime();
+            Optional<EntityCatalogContext> shell =
+                    entityCatalogContextService.loadShell(entityId, includeChildrenInShell, includeFullEntity);
             if (shell.isPresent()) {
-                applyCatalogContext(shell.get(), true);
-                entityDetailHeavyPendingLoad = needsHeavyDetailLazyLoad(typeCode);
+                if (isCatalogNavigationCacheEnabled()) {
+                    catalogNavigationCache().put(entityId, includeChildrenInShell, includeFullEntity, shell.get());
+                }
+                if (log.isDebugEnabled()) {
+                    log.debug("Navigation catalogue shell id={} type={} enfants={} full={} en {} ms",
+                            entityId, typeCode, includeChildrenInShell, includeFullEntity,
+                            (System.nanoTime() - loadStartNs) / 1_000_000);
+                }
+                applyCatalogContext(shell.get(), shouldDeferChildrenListLoad(shell.get()));
+                entityDetailHeavyPendingLoad = false;
                 return;
             }
         }
 
         log.debug("Repli navigation catalogue id={} (fn_entity_catalog_context puis JPA)", entityId);
-        boolean deferChildren = shouldDeferCatalogChildrenLoad(typeCode);
-        Optional<EntityCatalogContext> context = entityCatalogContextService.load(entityId, !deferChildren);
+        boolean deferListLoad = isLazyChildrenListType(typeCode);
+        Optional<EntityCatalogContext> context = entityCatalogContextService.load(entityId, false);
         if (context.isPresent()) {
-            applyCatalogContext(context.get(), deferChildren);
+            applyCatalogContext(context.get(), deferListLoad);
             entityDetailHeavyPendingLoad = false;
             return;
         }
@@ -2128,7 +2185,96 @@ public class ApplicationBean implements Serializable {
         return entityRepository.findEntityTypeCodeById(entityId).orElse(null);
     }
 
-    private static boolean shouldDeferCatalogChildrenLoad(String typeCode) {
+    /** Cible AJAX minimale au clic arbre (fil d'Ariane + panneau actif, sans dialogs). */
+    public String getCatalogTreeNavigationAjaxUpdate() {
+        return ":catalogBreadCrumb :catalogActiveDetailPanel :catalogDetailMeta :treeLoadChildrenFragment";
+    }
+
+    /** Cible AJAX minimale depuis les listes / cartes catalogue. */
+    public String getCatalogListNavigationAjaxUpdate() {
+        return ":catalogBreadCrumb :catalogActiveDetailPanel :catalogDetailMeta :leftTreePanel";
+    }
+
+    /** Cible AJAX au clic sur une carte collection (accueil). */
+    public String getCollectionNavigationAjaxUpdate() {
+        // rightTreePanel : parent requis (le clic part de cardsContainer ; rendered seul est fragile).
+        return ":leftTreePanel :rightTreePanel :selectedEntityLabel :searchForm:collectionSelect";
+    }
+
+    /** Cible AJAX retour accueil / « toutes les collections ». */
+    public String getCollectionsHomeNavigationAjaxUpdate() {
+        return ":leftTreePanel :rightTreePanel :selectedEntityLabel :searchForm:collectionSelect";
+    }
+
+    /**
+     * Précharge le shell catalogue en session (survol carte typologie) pour un clic instantané.
+     */
+    public void preloadCatalogNavigationShell() {
+        jakarta.faces.context.FacesContext fc = jakarta.faces.context.FacesContext.getCurrentInstance();
+        if (fc == null || !isCatalogNavigationCacheEnabled()) {
+            return;
+        }
+        String idParam = fc.getExternalContext().getRequestParameterMap().get("preloadEntityId");
+        if (idParam == null || idParam.isBlank()) {
+            return;
+        }
+        try {
+            warmCatalogNavigationCache(Long.parseLong(idParam.trim()));
+        } catch (NumberFormatException ignored) {
+            // ignore invalid hover preload
+        }
+    }
+
+    private void warmCatalogNavigationCache(long entityId) {
+        if (entityCatalogContextService == null) {
+            return;
+        }
+        boolean includeFullEntity = false;
+        if (catalogNavigationCache().get(entityId, false, includeFullEntity).isPresent()) {
+            return;
+        }
+        entityCatalogContextService.loadShell(entityId, false, includeFullEntity)
+                .ifPresent(ctx -> catalogNavigationCache().put(entityId, false, includeFullEntity, ctx));
+    }
+
+    /** Cible AJAX sélecteur collection (barre recherche). */
+    public String getSearchCollectionChangeAjaxUpdate() {
+        if (searchBean != null && (searchBean.getCollectionSelected() == null
+                || searchBean.getCollectionSelected().isBlank())) {
+            return getCollectionsHomeNavigationAjaxUpdate();
+        }
+        return getCollectionNavigationAjaxUpdate();
+    }
+
+    /** Invalide le cache navigation pour l'entité modifiée et ses parents directs. */
+    public void invalidateCatalogNavigationCache(Long entityId) {
+        if (entityId == null) {
+            return;
+        }
+        catalogNavigationCache().invalidate(entityId);
+        List<Long> parentIds = entityRelationRepository.findParentIdsByChildId(entityId);
+        if (parentIds != null) {
+            for (Long parentId : parentIds) {
+                if (parentId != null) {
+                    catalogNavigationCache().invalidate(parentId);
+                }
+            }
+        }
+    }
+
+    private boolean isCatalogNavigationCacheEnabled() {
+        return catalogProperties == null || catalogProperties.isNavigationCacheEnabled();
+    }
+
+    private CatalogNavigationCache catalogNavigationCache() {
+        if (catalogNavigationCache == null) {
+            int maxEntries = catalogProperties != null ? catalogProperties.getNavigationCacheMaxEntries() : 32;
+            catalogNavigationCache = new CatalogNavigationCache(maxEntries);
+        }
+        return catalogNavigationCache;
+    }
+
+    private static boolean isLazyChildrenListType(String typeCode) {
         if (typeCode == null) {
             return false;
         }
@@ -2137,6 +2283,29 @@ public class ApplicationBean implements Serializable {
                 || EntityConstants.ENTITY_TYPE_CATEGORY.equals(typeCode)
                 || EntityConstants.ENTITY_TYPE_GROUP.equals(typeCode)
                 || EntityConstants.ENTITY_TYPE_SERIES.equals(typeCode);
+    }
+
+    /** Liste enfants absente du contexte shell → chargement différé (2e requête AJAX). */
+    private static boolean shouldDeferChildrenListLoad(EntityCatalogContext context) {
+        if (context == null || context.entity() == null) {
+            return false;
+        }
+        if (!isLazyChildrenListEntity(context.entity())) {
+            return false;
+        }
+        return context.children() == null || context.children().isEmpty();
+    }
+
+    private static boolean isLazyChildrenListEntity(Entity entity) {
+        if (entity == null || entity.getEntityType() == null) {
+            return false;
+        }
+        String code = entity.getEntityType().getCode();
+        return EntityConstants.ENTITY_TYPE_COLLECTION.equals(code)
+                || EntityConstants.ENTITY_TYPE_REFERENCE.equals(code)
+                || EntityConstants.ENTITY_TYPE_CATEGORY.equals(code)
+                || EntityConstants.ENTITY_TYPE_GROUP.equals(code)
+                || EntityConstants.ENTITY_TYPE_SERIES.equals(code);
     }
 
     private void applyCatalogContext(EntityCatalogContext context, boolean deferChildren) {
@@ -2151,11 +2320,17 @@ public class ApplicationBean implements Serializable {
         this.childParentIds = context.childParentIds() != null
                 ? new HashMap<>(context.childParentIds())
                 : new HashMap<>();
-        this.childrenByParentId = new HashMap<>();
-        if (entity.getId() != null && !childs.isEmpty()) {
+        if (childrenByParentId == null) {
+            childrenByParentId = new HashMap<>();
+        }
+        if (entity.getId() != null) {
             childrenByParentId.put(entity.getId(), new ArrayList<>(childs));
         }
-        preloadTreeChildrenCache(breadCrumbElements);
+        TreeBean treeBean = getTreeBean();
+        boolean treeAlreadyAligned = treeBean != null && treeBean.isEntityAlreadySelected(entity.getId());
+        if (!treeAlreadyAligned && breadCrumbElements != null && breadCrumbElements.size() > 1) {
+            preloadTreeChildrenCache(breadCrumbElements);
+        }
         this.entityChildrenPendingLoad = deferChildren && isLazyChildrenPanelForEntity(entity);
         this.catalogChildrenOrderKnown = !deferChildren && !childs.isEmpty();
         if (!deferChildren) {
@@ -2171,15 +2346,7 @@ public class ApplicationBean implements Serializable {
     }
 
     private boolean isLazyChildrenPanelForEntity(Entity entity) {
-        if (entity == null || entity.getEntityType() == null) {
-            return false;
-        }
-        String code = entity.getEntityType().getCode();
-        return EntityConstants.ENTITY_TYPE_COLLECTION.equals(code)
-                || EntityConstants.ENTITY_TYPE_REFERENCE.equals(code)
-                || EntityConstants.ENTITY_TYPE_CATEGORY.equals(code)
-                || EntityConstants.ENTITY_TYPE_GROUP.equals(code)
-                || EntityConstants.ENTITY_TYPE_SERIES.equals(code);
+        return isLazyChildrenListEntity(entity);
     }
 
     private void applyLoadedChildren(Long parentId, EntityCatalogChildren loaded) {
@@ -2257,7 +2424,7 @@ public class ApplicationBean implements Serializable {
         this.childParentIds = new HashMap<>();
         this.childrenByParentId = new HashMap<>();
         String typeCode = entity.getEntityType() != null ? entity.getEntityType().getCode() : null;
-        this.entityChildrenPendingLoad = shouldDeferCatalogChildrenLoad(typeCode)
+        this.entityChildrenPendingLoad = isLazyChildrenListType(typeCode)
                 && isLazyChildrenPanelForEntity(entity);
         this.entityDetailHeavyPendingLoad = false;
         this.catalogChildrenOrderKnown = false;
@@ -2333,6 +2500,9 @@ public class ApplicationBean implements Serializable {
         }
         TreeBean treeBean = getTreeBean();
         if (treeBean != null) {
+            if (treeBean.isEntityAlreadySelected(entity.getId())) {
+                return;
+            }
             treeBean.expandPathAndSelectEntity(selectedEntity, breadCrumbElements);
         }
     }

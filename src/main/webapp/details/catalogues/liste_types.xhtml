@@ -78,7 +78,7 @@
                         <p:commandLink action="#{applicationBean.showTypeById(type.id)}"
                                        styleClass="type-catalog-card"
                                        process="@this"
-                                       update=":contentPanels :leftTreePanel"
+                                       update="#{applicationBean.catalogListNavigationAjaxUpdate}"
                                        title="#{applicationBean.getEntityLabelPlainText(type)}"
                                        onclick="window.__pendingUrlCode = this.getAttribute('data-entity-code') || '';"
                                        pt:data-entity-code="#{applicationBean.getEntityCodePlainText(type)}"

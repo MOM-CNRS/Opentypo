@@ -45,35 +45,56 @@
             <h:panelGroup id="collectionsFormContent">
             <div class="modern-cards-grid">
                 <ui:repeat value="#{applicationBean.sortedCollections}" var="collection">
-                    <div class="modern-card-wrapper">
+                    <div class="collection-home-card-wrapper"
+                         pt:data-entity-id="#{collection.id}"
+                         onmouseenter="if(typeof scheduleCatalogPreload==='function') scheduleCatalogPreload(this.getAttribute('data-entity-id'));">
                         <p:commandLink action="#{collectionBean.showCollectionDetail(applicationBean, collection)}"
-                                       styleClass="modern-card"
+                                       styleClass="collection-home-card"
                                        process="@this" ajax="true"
-                                       update=":centerContent :selectedEntityLabel :searchForm :collectionSelect"
+                                       partialSubmit="true"
+                                       update="#{applicationBean.collectionNavigationAjaxUpdate}"
                                        pt:data-entity-code="#{collection.code}"
                                        onclick="window.__pendingUrlCode = this.getAttribute('data-entity-code') || '';"
-                                       onstart="showLoading('#{msg['index.collections.loadLoading']}', 'spinner');"
-                                       oncomplete="setTimeout(function(){hideLoading(); ensureRootTogglerVisible(); if(typeof updateBrowserUrlAfterNavigation==='function') updateBrowserUrlAfterNavigation(window.__pendingUrlCode||''); window.__pendingUrlCode=undefined;}, 500);"
-                                       onerror="forceHideLoading();">
-                            <div class="modern-card-content">
-                                <div class="modern-card-header">
-                                    <div class="modern-card-icon">
+                                       onstart="if(typeof showPanelLoading==='function'){showPanelLoading('rightTreePanel','#{msg['index.collections.loadLoading']}','spinner');}else{showLoading('#{msg['index.collections.loadLoading']}','spinner');}"
+                                       oncomplete="setTimeout(function(){if(typeof hidePanelLoading==='function') hidePanelLoading(); hideLoading(); if(typeof reconcileCatalogLayoutAfterNavigation==='function') reconcileCatalogLayoutAfterNavigation(); ensureRootTogglerVisible(); if(typeof updateBrowserUrlAfterNavigation==='function') updateBrowserUrlAfterNavigation(window.__pendingUrlCode||''); window.__pendingUrlCode=undefined; if(typeof applyTreeSelectionHighlight==='function') applyTreeSelectionHighlight(); if(typeof initTreeDragAndDrop==='function') initTreeDragAndDrop(); if(typeof initDescriptionExpand==='function') initDescriptionExpand();}, 0);"
+                                       onerror="if(typeof hidePanelLoading==='function') hidePanelLoading(); forceHideLoading();">
+                            <article class="collection-home-card-inner">
+                                <header class="collection-home-card-header">
+                                    <div class="collection-home-card-icon" aria-hidden="true">
                                         <i class="pi pi-folder" />
                                     </div>
-                                    <h3 class="modern-card-title">#{applicationBean.getEntityLabel(collection)}</h3>
-                                    <h:panelGroup rendered="#{loginBean.isAuthenticated()}">
-                                        <div class="collection-card-status-badge #{collection.statut == 'PUBLIQUE' ? 'collection-status-public' : 'collection-status-private'}"
-                                             title="#{collection.statut == 'PUBLIQUE' ? msg['index.collections.badge.public'] : msg['index.collections.badge.private']}">
-                                            <i class="pi #{collection.statut == 'PUBLIQUE' ? 'pi-globe' : 'pi-lock'}" />
-                                        </div>
+                                    <div class="collection-home-card-heading">
+                                        <h3 class="collection-home-card-title">#{collection.code}</h3>
+                                        <h:outputText value="#{applicationBean.getEntityLabelHtml(collection)}"
+                                                      escape="false"
+                                                      styleClass="collection-home-card-label entity-label-html"/>
+                                    </div>
+                                    <h:panelGroup rendered="#{loginBean.isAuthenticated()}"
+                                                  styleClass="collection-home-card-badge-wrapper">
+                                        <span class="collection-card-status-badge collection-home-card-badge #{collection.statut == 'PUBLIQUE' ? 'collection-status-public' : 'collection-status-private'}"
+                                              title="#{collection.statut == 'PUBLIQUE' ? msg['index.collections.badge.public'] : msg['index.collections.badge.private']}">
+                                            <i class="pi #{collection.statut == 'PUBLIQUE' ? 'pi-globe' : 'pi-lock'}" aria-hidden="true"/>
+                                        </span>
                                     </h:panelGroup>
+                                </header>
+                                <div class="collection-home-card-body">
+                                    <ui:fragment rendered="#{not empty applicationBean.getEntityDescription(collection)}">
+                                        <p class="collection-home-card-description">
+                                            <h:outputText value="#{applicationBean.getEntityDescription(collection)}" escape="false"/>
+                                        </p>
+                                    </ui:fragment>
+                                    <ui:fragment rendered="#{empty applicationBean.getEntityDescription(collection)}">
+                                        <p class="collection-home-card-description collection-home-card-description-empty">
+                                            <i class="pi pi-info-circle" aria-hidden="true"/>
+                                            <span>#{msg['common.empty.notProvided']}</span>
+                                        </p>
+                                    </ui:fragment>
                                 </div>
-                                <div class="collection-info-value collection-info-description">
-                                    <p class="reference-category-card-description">
-                                        <h:outputText value="#{applicationBean.getEntityDescription(collection)}" escape="false"/>
-                                    </p>
-                                </div>
-                            </div>
+                                <footer class="collection-home-card-footer">
+                                    <span class="collection-home-card-cta">#{msg['index.collections.card.open']}</span>
+                                    <i class="pi pi-arrow-right collection-home-card-arrow" aria-hidden="true"/>
+                                </footer>
+                            </article>
                         </p:commandLink>
                     </div>
                 </ui:repeat>

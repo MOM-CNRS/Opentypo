@@ -6,6 +6,8 @@ opentypo:
 
 server:
   port: 8080
+  # Tomcat refuse par défaut au-delà de 8 Ko d'en-têtes (souvent cookies localhost accumulés).
+  max-http-request-header-size: 32KB
   servlet:
     session:
       timeout: -1

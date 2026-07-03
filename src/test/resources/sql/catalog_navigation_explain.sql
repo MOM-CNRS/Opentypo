@@ -6,12 +6,29 @@
 
 \set entity_id 1
 
-\echo '=== fn_entity_catalog_shell ==='
+\echo '=== fn_entity_catalog_shell (sans enfants) ==='
 EXPLAIN (ANALYZE, BUFFERS, FORMAT TEXT)
-SELECT fn_entity_catalog_shell(:entity_id);
+SELECT fn_entity_catalog_shell(:entity_id, false, false);
 
 \echo ''
-\echo '=== fn_entity_children_for_catalog ==='
+\echo '=== fn_entity_catalog_shell (avec enfants — clic arbre catégorie/référentiel) ==='
+EXPLAIN (ANALYZE, BUFFERS, FORMAT TEXT)
+SELECT fn_entity_catalog_shell(:entity_id, true, false);
+
+\echo ''
+\echo '=== fn_entity_catalog_shell (full + enfants — clic arbre groupe/série/type) ==='
+EXPLAIN (ANALYZE, BUFFERS, FORMAT TEXT)
+SELECT fn_entity_catalog_shell(
+    (SELECT e.id FROM entity e
+     JOIN entity_type et ON et.id = e.entity_type_id
+     WHERE et.code IN ('GROUPE', 'SERIE', 'TYPE')
+     LIMIT 1),
+    true,
+    true
+);
+
+\echo ''
+\echo '=== fn_entity_children_for_catalog (ancien 2e appel lazy) ==='
 EXPLAIN (ANALYZE, BUFFERS, FORMAT TEXT)
 SELECT fn_entity_children_for_catalog(:entity_id);
 

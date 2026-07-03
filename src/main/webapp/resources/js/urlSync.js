@@ -76,6 +76,66 @@
         }, 400);
     }
 
+    /**
+     * Précharge le shell catalogue en session (survol carte typologie) pour un clic quasi instantané.
+     */
+    window.scheduleCatalogPreload = (function() {
+        var timers = {};
+        var preloaded = {};
+
+        return function scheduleCatalogPreload(entityId) {
+            if (entityId == null || entityId === '') {
+                return;
+            }
+            var key = String(entityId);
+            if (preloaded[key] || timers[key]) {
+                return;
+            }
+            timers[key] = setTimeout(function() {
+                timers[key] = null;
+                if (typeof PrimeFaces === 'undefined') {
+                    return;
+                }
+                var sourceId = (function() {
+                    var el = document.querySelector('[id$=":preloadCatalogShell"], [id$="preloadCatalogShell"]');
+                    return el ? el.id : null;
+                })();
+                if (!sourceId) {
+                    return;
+                }
+                PrimeFaces.ab({
+                    source: sourceId,
+                    process: sourceId,
+                    update: '@none',
+                    global: false,
+                    params: [{ name: 'preloadEntityId', value: key }],
+                    oncomplete: function() {
+                        preloaded[key] = true;
+                    }
+                });
+            }, 120);
+        };
+    })();
+
+    /**
+     * Après navigation catalogue AJAX : retire d'éventuels display inline obsolètes
+     * (showOnlyCardsContainer, toggle mobile). Ne force pas l'affichage sur l'accueil typologies.
+     */
+    window.reconcileCatalogLayoutAfterNavigation = function() {
+        var cards = document.getElementById('cardsContainer');
+        var content = document.getElementById('contentPanels');
+        if (cards && !cards.classList.contains('catalog-home-hidden')) {
+            cards.style.display = '';
+        }
+        if (content) {
+            content.style.display = '';
+        }
+        var tree = document.getElementById('leftTreePanel');
+        if (tree && !tree.classList.contains('left-tree-home-hidden')) {
+            tree.style.display = '';
+        }
+    };
+
     function init() {
         initPopstateListener();
         showTreeOnUrlLoadIfNeeded();

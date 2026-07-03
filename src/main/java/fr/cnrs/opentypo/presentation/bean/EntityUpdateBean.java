@@ -1660,6 +1660,7 @@ public class EntityUpdateBean implements Serializable {
         }
 
         applicationBean.setSelectedEntity(entitySaved);
+        applicationBean.invalidateCatalogNavigationCache(entitySaved.getId());
 
         editingEntity = false;
         resetCategoryDialogForm();

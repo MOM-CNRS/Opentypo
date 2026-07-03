@@ -77,7 +77,7 @@
                         <p:commandLink action="#{applicationBean.showCategoryDetailById(category.id)}"
                                        styleClass="reference-category-card"
                                        process="@this"
-                                       update=":contentPanels :leftTreePanel"
+                                       update="#{applicationBean.catalogListNavigationAjaxUpdate}"
                                        pt:data-entity-code="#{category.code}"
                                        onclick="window.__pendingUrlCode = this.getAttribute('data-entity-code') || '';"
                                        onstart="showLoading('#{msg['list.categories.loading']}', 'spinner');"

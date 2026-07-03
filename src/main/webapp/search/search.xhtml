@@ -38,9 +38,9 @@
                              filterMatchMode="contains">
                 <f:selectItems value="#{searchBean.hierarchicalCollectionItems}"/>
                 <p:ajax event="change" listener="#{searchBean.onCollectionChange(entityUpdateBean)}"
-                        update=":centerContent, :selectedEntityLabel, :collectionsForm" process="@this"
+                        update="#{applicationBean.searchCollectionChangeAjaxUpdate}" process="@this"
                         onstart="showLoading('#{msg['common.loading']}', 'spinner');"
-                        oncomplete="setTimeout(function(){hideLoading(); ensureRootTogglerVisible();}, 500);"
+                        oncomplete="setTimeout(function(){hideLoading(); if(typeof reconcileCatalogLayoutAfterNavigation==='function') reconcileCatalogLayoutAfterNavigation(); ensureRootTogglerVisible(); if(typeof applyTreeSelectionHighlight==='function') applyTreeSelectionHighlight();}, 0);"
                         onerror="forceHideLoading();"/>
             </p:selectOneMenu>
 

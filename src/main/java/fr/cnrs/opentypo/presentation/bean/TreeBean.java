@@ -85,7 +85,6 @@ public class TreeBean implements Serializable {
     /** IDs des entités pour lesquelles on a chargé les enfants et le résultat était 0 (masquer le toggler). */
     private Set<Long> entityIdsWithNoChildren = new HashSet<>();
 
-
     @PostConstruct
     public void init() {
         // Racine (invisible)
@@ -121,7 +120,15 @@ public class TreeBean implements Serializable {
         }
 
         if (selectedCollection != null && treeService != null) {
-            TreeNode rawRoot = treeService.buildRootWithDirectChildrenOnly(selectedCollection);
+            List<Entity> cachedChildren = appBean != null
+                    ? appBean.getChildrenForParent(selectedCollection.getId())
+                    : null;
+            TreeNode rawRoot;
+            if (cachedChildren != null) {
+                rawRoot = treeService.buildRootWithDirectChildren(selectedCollection, cachedChildren);
+            } else {
+                rawRoot = treeService.buildRootWithDirectChildrenOnly(selectedCollection);
+            }
             root = filterTreeNodesByVisibility(rawRoot, EntityConstants.ENTITY_TYPE_REFERENCE);
             if (previouslySelectedEntity != null && previouslySelectedEntity.getId() != null && root != null) {
                 TreeNode found = findNodeByEntity(root, previouslySelectedEntity);
@@ -134,6 +141,41 @@ public class TreeBean implements Serializable {
         }
     }
 
+    /** Recharge l'arbre seulement si la collection active a changé. */
+    public void initializeTreeWithCollectionIfNeeded() {
+        ApplicationBean appBean = getApplicationBean();
+        Entity selectedCollection = appBean != null ? appBean.getSelectedCollection() : null;
+        if (selectedCollection != null && selectedCollection.getId() != null
+                && root != null && root.getData() instanceof Entity rootEntity
+                && selectedCollection.getId().equals(rootEntity.getId())) {
+            selectedNode = root;
+            return;
+        }
+        if (appBean != null && appBean.isEntityChildrenPendingLoad()) {
+            initializeTreeWithCollectionRootOnly();
+            return;
+        }
+        initializeTreeWithCollection();
+    }
+
+    /** Racine collection sans requête SQL (enfants chargés via lazy catalogue). */
+    public void initializeTreeWithCollectionRootOnly() {
+        ApplicationBean appBean = getApplicationBean();
+        Entity selectedCollection = appBean != null ? appBean.getSelectedCollection() : null;
+        selectedNode = null;
+        if (entityIdsWithNoChildren != null) {
+            entityIdsWithNoChildren.clear();
+        }
+        if (selectedCollection != null) {
+            String rootLabel = selectedCollection.getNom() != null ? selectedCollection.getNom() : "Collection";
+            DefaultTreeNode rootNode = new DefaultTreeNode(rootLabel, null);
+            rootNode.setData(selectedCollection);
+            root = rootNode;
+            selectedNode = rootNode;
+        } else {
+            root = new DefaultTreeNode("root", null);
+        }
+    }
 
     /**
      * Initialise l'arbre avec une entité spécifique comme racine
@@ -188,7 +230,6 @@ public class TreeBean implements Serializable {
      * Sélectionne un nœud par ID d'entité (appel AJAX depuis le client).
      */
     public void selectEntityById() {
-
         if (entityUpdateBeanProvider.get().isEditingEntity()) {
             FacesContext.getCurrentInstance().addMessage(null,
                     new FacesMessage(FacesMessage.SEVERITY_WARN, JsfMessages.get("common.growl.warnStrong"),
@@ -804,6 +845,14 @@ public class TreeBean implements Serializable {
      */
     public void expandPathAndSelectEntity(Entity entity) {
         expandPathAndSelectEntity(entity, null);
+    }
+
+    /** {@code true} si l'arbre pointe déjà sur cette entité (évite un re-dépliage au clic arbre). */
+    public boolean isEntityAlreadySelected(Long entityId) {
+        if (entityId == null || selectedNode == null || !(selectedNode.getData() instanceof Entity selected)) {
+            return false;
+        }
+        return entityId.equals(selected.getId());
     }
 
     /**

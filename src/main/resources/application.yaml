@@ -22,6 +22,9 @@ opentypo:
     enabled: ${OPENTYPO_ARK_ENABLED:true}
     naan: ${OPENTYPO_ARK_NAAN:}
     shoulder: ${OPENTYPO_ARK_SHOULDER:}
+  catalog:
+    navigation-cache-enabled: ${OPENTYPO_CATALOG_NAVIGATION_CACHE:true}
+    navigation-cache-max-entries: ${OPENTYPO_CATALOG_NAVIGATION_CACHE_MAX_ENTRIES:32}
   typology-import:
     image-network-validation: ${OPENTYPO_TYPOLOGY_IMPORT_IMAGE_NETWORK:true}
     image-validation-parallelism: ${OPENTYPO_TYPOLOGY_IMPORT_IMAGE_PARALLELISM:16}

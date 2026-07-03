@@ -74,7 +74,7 @@
                         <p:commandLink action="#{applicationBean.showGroupeById(group.id)}"
                                        styleClass="reference-category-card"
                                        process="@this"
-                                       update=":contentPanels :leftTreePanel"
+                                       update="#{applicationBean.catalogListNavigationAjaxUpdate}"
                                        title="#{applicationBean.getEntityLabelPlainText(group)}"
                                        pt:data-entity-code="#{group.code}"
                                        onclick="window.__pendingUrlCode = this.getAttribute('data-entity-code') || '';"

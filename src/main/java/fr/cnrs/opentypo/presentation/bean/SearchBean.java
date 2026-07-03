@@ -111,8 +111,6 @@ public class SearchBean implements Serializable {
                     label.ifPresent(value -> appBean.setSelectedEntityLabel(value.getNom().toUpperCase()));
 
                     collectionBeanProvider.get().showCollectionDetail(appBean, selectedEntity);
-                    // Initialiser l'arbre avec la collection comme racine
-                    treeBean.initializeTreeWithEntity(selectedEntity);
                 }
             } else if (collectionSelected.startsWith("REF:")) {
                 // C'est une référence : format "REF:collectionCode:referenceCode"
@@ -173,8 +171,6 @@ public class SearchBean implements Serializable {
                 
                 if (selectedEntity != null) {
                     collectionBeanProvider.get().showCollectionDetail(appBean, selectedEntity);
-                    // Initialiser l'arbre avec la collection comme racine
-                    treeBean.initializeTreeWithEntity(selectedEntity);
                 }
             }
         }

@@ -69,6 +69,47 @@ class EntityCatalogContextServiceTest {
     }
 
     @Test
+    void loadShell_withChildren_parsesEntityAndChildren() {
+        String json = """
+                {
+                  "entity": {
+                    "detailLevel": "SHELL",
+                    "id": 42,
+                    "statut": "PUBLIQUE",
+                    "entityType": { "id": 3, "code": "CATEGORIE" },
+                    "metadata": { "id": 99, "code": "CAT1" },
+                    "labels": [],
+                    "descriptions": [],
+                    "images": []
+                  },
+                  "ancestors": [],
+                  "children": [
+                    {
+                      "id": 101,
+                      "statut": "PUBLIQUE",
+                      "entityType": { "id": 4, "code": "GROUPE" },
+                      "metadata": { "id": 501, "code": "G1" },
+                      "labels": [],
+                      "descriptions": [],
+                      "images": [],
+                      "parentId": 42,
+                      "relationOrder": 1
+                    }
+                  ]
+                }
+                """;
+        when(entityRepository.loadCatalogShellJsonById(42L, true, false)).thenReturn(Optional.of(json));
+
+        var context = service.loadShell(42L, true);
+
+        assertTrue(context.isPresent());
+        assertEquals("CAT1", context.get().entity().getCode());
+        assertEquals(1, context.get().children().size());
+        assertEquals("G1", context.get().children().getFirst().getCode());
+        verify(entityRepository).loadCatalogShellJsonById(42L, true, false);
+    }
+
+    @Test
     void loadChildrenBatch_emptyInput_returnsEmptyMap() {
         assertTrue(service.loadChildrenBatch(List.of()).isEmpty());
     }
