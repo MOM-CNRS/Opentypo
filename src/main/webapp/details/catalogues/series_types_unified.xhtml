@@ -86,7 +86,7 @@
                                 <article class="series-types-serie-card"
                                         style="margin-left: 20px; margin-right: 20px; margin-top: 15px">
                                     <header class="series-types-serie-header">
-                                        <p:commandLink action="#{applicationBean.showSerie(swt.serie())}"
+                                        <p:commandLink action="#{applicationBean.showSerieById(swt.serie().id)}"
                                                     styleClass="series-types-serie-link"
                                                     process="@this"
                                                     update=":contentPanels :leftTreePanel"
@@ -119,7 +119,7 @@
                                         <div class="series-types-carousel-scroll" data-serie-idx="#{status.index}">
                                             <div class="series-types-carousel-track">
                                                 <ui:repeat value="#{swt.types()}" var="type">
-                                                    <p:commandLink action="#{applicationBean.showType(type)}"
+                                                    <p:commandLink action="#{applicationBean.showTypeById(type.id)}"
                                                                 styleClass="series-types-type-thumb"
                                                                 process="@this"
                                                                 update=":contentPanels :leftTreePanel"
@@ -289,7 +289,7 @@
                         <div class="reference-categories-grid" style="background-color: transparent !important; border-color: transparent !important;">
                             <ui:fragment rendered="#{not empty applicationBean.childsTypes}">
                                 <ui:repeat value="#{applicationBean.paginatedTypes}" var="type" varStatus="status">
-                                <p:commandLink action="#{applicationBean.showType(type)}"
+                                <p:commandLink action="#{applicationBean.showTypeById(type.id)}"
                                                styleClass="type-catalog-card"
                                                process="@this"
                                                update=":contentPanels :leftTreePanel"

@@ -71,7 +71,7 @@
 
             <h:panelGroup id="referencesContent" class="collections-grid collections-grid-cadre">
                 <ui:repeat value="#{applicationBean.paginatedReferences}" var="reference">
-                    <p:commandLink action="#{applicationBean.showReferenceDetail(reference)}"
+                    <p:commandLink action="#{applicationBean.showReferenceDetailById(reference.id)}"
                                    process="@this"
                                    update=":contentPanels :leftTreePanel"
                                    pt:data-entity-code="#{reference.code}"

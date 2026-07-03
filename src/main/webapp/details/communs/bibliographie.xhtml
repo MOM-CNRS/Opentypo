@@ -28,29 +28,13 @@
                                 </p>
 
                                 <ui:fragment rendered="#{applicationBean.hasZoteroBibliographyKeys()}">
-                                    <div class="zotero-bib-html type-detail-prose-block">
-                                        <h:outputText value="#{applicationBean.zoteroBibliographyHtml}"
-                                                      escape="false"
-                                                      rendered="#{not empty applicationBean.zoteroBibliographyHtml}"/>
-                                        <ui:fragment rendered="#{empty applicationBean.zoteroBibliographyHtml}">
-                                            <ul class="zotero-bib-fallback-list">
-                                                <ui:repeat value="#{applicationBean.zoteroBibliographyKeyList}" var="zk">
-                                                    <li>
-                                                        <h:outputLink value="#{applicationBean.zoteroItemWebUrl(zk)}"
-                                                                      target="_blank"
-                                                                      rel="noopener noreferrer"
-                                                                      styleClass="concept-value-external-link">
-                                                            Référence Zotero (#{zk})
-                                                            <i class="pi pi-external-link concept-value-external-link-icon" aria-hidden="true"/>
-                                                        </h:outputLink>
-                                                    </li>
-                                                </ui:repeat>
-                                            </ul>
-                                            <p class="empty-field-message zotero-bib-fallback-hint">
-                                                La mise en forme détaillée sera disponible lorsque l’API Zotero sera joignable (ou après configuration d’une clé API).
-                                            </p>
-                                        </ui:fragment>
-                                    </div>
+                                    <ui:include src="../../commun/zotero-bibliography-lazy.xhtml">
+                                        <ui:param name="lazyInclude" value="/details/communs/zotero-bibliography-content.xhtml"/>
+                                        <ui:param name="lazyLoadingMessageKey" value="reference.bibliography.zotero.loading"/>
+                                        <ui:param name="lazyPanelKey" value="typeZotero"/>
+                                        <ui:param name="lazyInsideParentForm" value="true"/>
+                                        <ui:param name="lazyAutoRun" value="#{applicationBean.isShowTypePanel() and applicationBean.zoteroBibliographyPendingLoad}"/>
+                                    </ui:include>
                                 </ui:fragment>
                                 </ui:fragment>
 

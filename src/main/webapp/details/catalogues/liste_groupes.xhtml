@@ -71,7 +71,7 @@
             <h:panelGroup id="groupesContent" class="reference-categories-section reference-cards-container reference-categories-form">
                 <div class="reference-categories-grid">
                     <ui:repeat value="#{applicationBean.paginatedGroupes}" var="group" varStatus="status">
-                        <p:commandLink action="#{applicationBean.showGroupe(group)}"
+                        <p:commandLink action="#{applicationBean.showGroupeById(group.id)}"
                                        styleClass="reference-category-card"
                                        process="@this"
                                        update=":contentPanels :leftTreePanel"

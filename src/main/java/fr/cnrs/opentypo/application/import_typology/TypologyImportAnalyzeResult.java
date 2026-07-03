@@ -10,13 +10,23 @@ public record TypologyImportAnalyzeResult(
         List<String> blockingErrors,
         List<TypologyImportPreviewLine> previewLines,
         TypologyCsvParser.ParsedCsv parsedCsv,
-        TypologyImportImageUrlCache imageUrlCache
+        TypologyImportImageUrlCache imageUrlCache,
+        TypologyImportLookupCache lookupCache
 ) {
     public TypologyImportAnalyzeResult(
             boolean successful,
             List<String> blockingErrors,
             List<TypologyImportPreviewLine> previewLines,
             TypologyCsvParser.ParsedCsv parsedCsv) {
-        this(successful, blockingErrors, previewLines, parsedCsv, new TypologyImportImageUrlCache());
+        this(successful, blockingErrors, previewLines, parsedCsv, new TypologyImportImageUrlCache(), null);
+    }
+
+    public TypologyImportAnalyzeResult(
+            boolean successful,
+            List<String> blockingErrors,
+            List<TypologyImportPreviewLine> previewLines,
+            TypologyCsvParser.ParsedCsv parsedCsv,
+            TypologyImportImageUrlCache imageUrlCache) {
+        this(successful, blockingErrors, previewLines, parsedCsv, imageUrlCache, null);
     }
 }

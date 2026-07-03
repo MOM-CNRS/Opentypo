@@ -121,6 +121,16 @@ public interface EntityRelationRepository extends JpaRepository<EntityRelation, 
     @Query("SELECT er.child.id, er.parent.id FROM EntityRelation er WHERE er.child.id IN :childIds")
     List<Object[]> findParentIdsByChildIds(@Param("childIds") Collection<Long> childIds);
 
+    @Query("""
+        SELECT er.parent.id, er.child FROM EntityRelation er
+        LEFT JOIN FETCH er.child.entityType
+        LEFT JOIN FETCH er.child.metadata
+        WHERE er.parent.id IN :parentIds
+        ORDER BY er.parent.id ASC, COALESCE(er.displayOrder, 999999) ASC,
+                 LOWER(COALESCE(er.child.metadata.code, '')) ASC
+        """)
+    List<Object[]> findChildrenRowsByParentIds(@Param("parentIds") Collection<Long> parentIds);
+
     /**
      * Pairs (parentId, childId) for batch REST enrichment.
      */

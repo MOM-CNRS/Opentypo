@@ -21,7 +21,6 @@ import fr.cnrs.opentypo.presentation.i18n.JsfMessages;
 import jakarta.enterprise.context.SessionScoped;
 import jakarta.faces.application.FacesMessage;
 import jakarta.faces.context.FacesContext;
-import jakarta.faces.context.Flash;
 import jakarta.inject.Named;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
@@ -74,6 +73,10 @@ public class TypologyImportBean implements Serializable {
 
     private String uploadedFileName;
 
+    private String importProgressJobKey;
+
+    /** Référence stable vers la progression en cours (même instance que le worker). */
+    private transient TypologyImportProgress importProgress;
     /** Message persistant sur l’écran d’import (échec / import partiel), distinct des popins growl. */
     private String screenStatusTitle;
     private String screenStatusDetail;
@@ -270,7 +273,7 @@ public class TypologyImportBean implements Serializable {
                     Objects.toString(ex.getMessage(), JsfMessages.get("import.error.technical"))));
         } finally {
             stopProgressUi();
-            PrimeFaces.current().ajax().update(":importForm :growl :importProgressPanel");
+            PrimeFaces.current().ajax().update(":importForm :growl :importProgressOverlay");
         }
     }
 
@@ -296,23 +299,29 @@ public class TypologyImportBean implements Serializable {
             return;
         }
         clearScreenStatus();
-        HttpSession httpSession = (HttpSession) fc.getExternalContext().getSession(false);
-        TypologyImportProgress progress = TypologyImportProgressSession.getOrCreate(httpSession);
-        progress.reset();
+        TypologyImportProgress progress = new TypologyImportProgress();
         progress.beginImporting(countImportableRows());
-        TypologyImportProgressSession.bind(httpSession, progress);
+        importProgress = progress;
+        importProgressJobKey = TypologyImportProgressSession.registerJob(progress);
+        HttpSession httpSession = (HttpSession) fc.getExternalContext().getSession(false);
+        String httpSessionId = httpSession != null ? httpSession.getId() : null;
+        TypologyImportProgressSession.attachToHttpSession(httpSessionId, importProgressJobKey, progress);
+        if (httpSession != null) {
+            httpSession.setAttribute(TypologyImportProgressSession.SESSION_JOB_KEY, importProgressJobKey);
+        }
         try {
             typologyImportJobLauncher.launchExecute(
                     referenceEntity.getId(),
                     parsedCsv,
                     loginBean.getCurrentUser(),
                     resolveImportCollectionProfile(),
-                    httpSession,
+                    importProgressJobKey,
+                    httpSessionId,
                     analysis);
-            PrimeFaces.current().executeScript("typologyImportStartPoll()");
         } catch (Exception ex) {
             log.error("Démarrage import typologique impossible", ex);
             progress.fail(ex.getMessage());
+            cleanupImportJob(fc);
             stopProgressUi();
             step = 2;
             showScreenStatus("error", JsfMessages.get("import.impossible.summary"),
@@ -322,7 +331,79 @@ public class TypologyImportBean implements Serializable {
     }
 
     private TypologyImportProgress activeProgress() {
+        // Index session HTTP + registre job : évite les copies CDI désynchronisées (popin bloquée).
+        FacesContext fc = FacesContext.getCurrentInstance();
+        HttpSession session = fc != null
+                ? (HttpSession) fc.getExternalContext().getSession(false)
+                : null;
+        if (session != null) {
+            TypologyImportProgress fromSession = TypologyImportProgressSession.forHttpSession(session.getId());
+            if (fromSession != null) {
+                importProgress = fromSession;
+                return fromSession;
+            }
+        }
+        String jobKey = resolveImportProgressJobKey();
+        if (jobKey != null) {
+            TypologyImportProgress fromRegistry = TypologyImportProgressSession.getJob(jobKey);
+            if (fromRegistry != null) {
+                importProgress = fromRegistry;
+                return fromRegistry;
+            }
+        }
+        if (jobKey != null) {
+            return TypologyImportProgressSession.emptyProgressForPoll();
+        }
+        if (importProgress != null) {
+            return importProgress;
+        }
         return TypologyImportProgressSession.fromFacesContext();
+    }
+
+    private void cleanupImportJob(FacesContext fc) {
+        String jobKey = resolveImportProgressJobKey();
+        String httpSessionId = null;
+        if (fc != null) {
+            HttpSession session = (HttpSession) fc.getExternalContext().getSession(false);
+            if (session != null) {
+                httpSessionId = session.getId();
+            }
+        }
+        if (jobKey != null || httpSessionId != null) {
+            TypologyImportProgressSession.removeJob(jobKey, httpSessionId);
+        }
+        clearImportProgressJobKey(fc);
+        importProgress = null;
+    }
+
+    private String resolveImportProgressJobKey() {
+        if (importProgressJobKey != null && !importProgressJobKey.isBlank()) {
+            return importProgressJobKey;
+        }
+        FacesContext fc = FacesContext.getCurrentInstance();
+        if (fc == null) {
+            return null;
+        }
+        HttpSession session = (HttpSession) fc.getExternalContext().getSession(false);
+        if (session == null) {
+            return null;
+        }
+        Object stored = session.getAttribute(TypologyImportProgressSession.SESSION_JOB_KEY);
+        if (stored instanceof String key && !key.isBlank()) {
+            importProgressJobKey = key;
+            return key;
+        }
+        return null;
+    }
+
+    private void clearImportProgressJobKey(FacesContext fc) {
+        importProgressJobKey = null;
+        if (fc != null) {
+            HttpSession session = (HttpSession) fc.getExternalContext().getSession(false);
+            if (session != null) {
+                session.removeAttribute(TypologyImportProgressSession.SESSION_JOB_KEY);
+            }
+        }
     }
 
     private int countImportableRows() {
@@ -335,18 +416,25 @@ public class TypologyImportBean implements Serializable {
     }
 
     /**
-     * Polling AJAX : met à jour la barre de progression et finalise analyse ou import lorsque le traitement est terminé.
+     * Polling AJAX : met à jour la barre de progression et finalise l'import lorsque le traitement est terminé.
      */
     public void pollImportProgress() {
+        FacesContext fc = FacesContext.getCurrentInstance();
+        if (fc == null) {
+            return;
+        }
         TypologyImportProgress progress = activeProgress();
+        if (log.isDebugEnabled()) {
+            log.debug("Import typologique poll : phase={}, {}/{}, jobKey={}",
+                    progress.getPhase(), progress.getCurrent(), progress.getTotal(),
+                    resolveImportProgressJobKey());
+        }
         if (progress.isFinalized()) {
+            stopProgressUi();
+            PrimeFaces.current().ajax().addCallbackParam("importDone", true);
             return;
         }
         if (progress.isRunning()) {
-            return;
-        }
-        FacesContext fc = FacesContext.getCurrentInstance();
-        if (fc == null) {
             return;
         }
         if (progress.getPhase() == TypologyImportProgress.Phase.FAILED) {
@@ -354,77 +442,103 @@ public class TypologyImportBean implements Serializable {
             finalizeProgressFailure(fc, progress);
             return;
         }
-        if (progress.getPhase() != TypologyImportProgress.Phase.COMPLETE) {
-            return;
-        }
-        if (progress.getOperation() == TypologyImportProgress.Operation.IMPORT) {
+        if (progress.isTerminal() && progress.getOperation() == TypologyImportProgress.Operation.IMPORT) {
+            log.info("Import typologique : finalisation poll ({}/{} lignes)",
+                    progress.getCurrent(), progress.getTotal());
             finalizeImportSuccess(fc, progress);
         }
     }
 
     private void finalizeImportSuccess(FacesContext fc, TypologyImportProgress progress) {
+        if (progress.isFinalized()) {
+            stopProgressUi();
+            PrimeFaces.current().ajax().addCallbackParam("importDone", true);
+            return;
+        }
         progress.setFinalized(true);
         Entity referenceEntity = applicationBean.getSelectedEntity();
         String referenceCode = referenceEntity != null ? referenceEntity.getCode() : null;
+        boolean shouldRedirect = false;
+        try {
+            if (progress.isPartialSuccess()) {
+                step = 2;
+                String detail = Objects.toString(progress.getWarningMessage(),
+                        progress.getCurrent() + " / " + progress.getTotal() + " lignes enregistrées.");
+                showScreenStatus("warn", JsfMessages.get("import.partial.summary"), detail);
+                applicationBean.refreshReferenceCategoriesList();
+                if (applicationBean.getTreeBean() != null && referenceEntity != null && referenceEntity.getId() != null) {
+                    applicationBean.getTreeBean().loadChildForEntity(referenceEntity);
+                }
+                updateImportScreen();
+                return;
+            }
 
-        if (progress.isPartialSuccess()) {
-            stopProgressUi();
-            step = 2;
-            String detail = Objects.toString(progress.getWarningMessage(),
-                    progress.getCurrent() + " / " + progress.getTotal() + " lignes enregistrées.");
-            showScreenStatus("warn", JsfMessages.get("import.partial.summary"), detail);
+            int importedCount = Math.max(progress.getCurrent(), progress.getTotal());
+            String completeDetail = JsfMessages.format("import.complete.detail", importedCount);
+            String completeSummary = JsfMessages.get("import.complete.summary");
+
+            fc.addMessage(null, new FacesMessage(FacesMessage.SEVERITY_INFO, completeSummary, completeDetail));
+            showScreenStatus("info", completeSummary, completeDetail);
+
             applicationBean.refreshReferenceCategoriesList();
             if (applicationBean.getTreeBean() != null && referenceEntity != null && referenceEntity.getId() != null) {
                 applicationBean.getTreeBean().loadChildForEntity(referenceEntity);
             }
-            updateImportScreen();
-            return;
+            clearWizardState();
+            clearTypologyFileUploadWidget();
+            shouldRedirect = referenceCode != null && !referenceCode.isBlank();
+        } catch (Exception ex) {
+            log.error("Finalisation import typologique impossible", ex);
+            fc.addMessage(null, new FacesMessage(FacesMessage.SEVERITY_ERROR,
+                    JsfMessages.get("import.complete.summary"),
+                    Objects.toString(ex.getMessage(), JsfMessages.get("import.error.technical"))));
+        } finally {
+            cleanupImportJob(fc);
+            stopProgressUi();
+            PrimeFaces.current().ajax().addCallbackParam("importDone", true);
         }
 
-        Flash flash = fc.getExternalContext().getFlash();
-        flash.setKeepMessages(true);
-        fc.addMessage(null, new FacesMessage(FacesMessage.SEVERITY_INFO,
-                JsfMessages.get("import.complete.summary"),
-                JsfMessages.get("import.complete.detail")));
-
-        applicationBean.refreshReferenceCategoriesList();
-        if (applicationBean.getTreeBean() != null && referenceEntity != null && referenceEntity.getId() != null) {
-            applicationBean.getTreeBean().loadChildForEntity(referenceEntity);
-        }
-        clearWizardState();
-        clearTypologyFileUploadWidget();
-        stopProgressUi();
-
-        if (referenceCode != null && !referenceCode.isBlank()) {
+        if (shouldRedirect && referenceCode != null && !referenceCode.isBlank()) {
             try {
                 String encoded = URLEncoder.encode(referenceCode, StandardCharsets.UTF_8).replace("+", "%20");
                 String path = fc.getExternalContext().getRequestContextPath() + "/" + encoded;
-                fc.getExternalContext().redirect(path);
-                fc.responseComplete();
-            } catch (IOException ioe) {
-                log.warn("Redirection après import impossible : {}", ioe.getMessage());
+                PrimeFaces.current().ajax().update(":growl :importScreenStatusPanel :importForm");
+                PrimeFaces.current().executeScript(
+                        "setTimeout(function(){ window.location.href='" + path.replace("'", "\\'") + "'; }, 1800);");
+            } catch (Exception ex) {
+                log.warn("Redirection après import impossible : {}", ex.getMessage());
                 fc.addMessage(null, new FacesMessage(FacesMessage.SEVERITY_WARN,
                         JsfMessages.get("import.complete.summary"),
                         JsfMessages.get("import.complete.redirectFailed")));
-                PrimeFaces.current().ajax().update(":importForm :growl");
+                PrimeFaces.current().ajax().update(":importForm :growl :importScreenStatusPanel");
             }
-        } else {
-            PrimeFaces.current().ajax().update(":importForm :growl :centerContent");
+        } else if (!shouldRedirect) {
+            PrimeFaces.current().ajax().update(":importForm :growl :importScreenStatusPanel");
         }
     }
 
     private void finalizeProgressFailure(FacesContext fc, TypologyImportProgress progress) {
-        progress.setFinalized(true);
-        stopProgressUi();
-        if (progress.getOperation() == TypologyImportProgress.Operation.IMPORT) {
-            step = 2;
+        if (progress.isFinalized()) {
+            stopProgressUi();
+            PrimeFaces.current().ajax().addCallbackParam("importDone", true);
+            return;
         }
-        String detail = Objects.toString(progress.getErrorMessage(), JsfMessages.get("import.error.technical"));
-        String title = progress.getOperation() == TypologyImportProgress.Operation.IMPORT
-                ? JsfMessages.get("import.interrupted.summary")
-                : JsfMessages.get("common.growl.error");
-        showScreenStatus("error", title, detail);
-        updateImportScreen();
+        progress.setFinalized(true);
+        try {
+            if (progress.getOperation() == TypologyImportProgress.Operation.IMPORT) {
+                step = 2;
+            }
+            String detail = Objects.toString(progress.getErrorMessage(), JsfMessages.get("import.error.technical"));
+            String title = progress.getOperation() == TypologyImportProgress.Operation.IMPORT
+                    ? JsfMessages.get("import.interrupted.summary")
+                    : JsfMessages.get("common.growl.error");
+            showScreenStatus("error", title, detail);
+            updateImportScreen();
+        } finally {
+            cleanupImportJob(fc);
+            stopProgressUi();
+            PrimeFaces.current().ajax().addCallbackParam("importDone", true);
+        }
     }
 
     private static void stopProgressUi() {
@@ -452,6 +566,18 @@ public class TypologyImportBean implements Serializable {
         return activeProgress().isRunning();
     }
 
+    /** Popin de progression : visible uniquement pendant analyse ou import en cours. */
+    public boolean isImportProgressOverlayVisible() {
+        TypologyImportProgress progress = activeProgress();
+        if (progress.isFinalized() || progress.isTerminal()) {
+            return false;
+        }
+        if (importProgress != null || resolveImportProgressJobKey() != null) {
+            return true;
+        }
+        return TypologyImportProgressSession.fromFacesContext().isRunning();
+    }
+
     public String getImportProgressPhaseLabel() {
         return switch (activeProgress().getPhase()) {
             case ANALYZING -> JsfMessages.get("import.progress.analyzing");
@@ -468,11 +594,11 @@ public class TypologyImportBean implements Serializable {
         int current = progress.getCurrent();
         String detail = progress.getDetailMessage();
         if (total > 0) {
-            if (current == 0 && detail != null && !detail.isBlank()) {
-                return detail;
+            String count = current + " / " + total;
+            if (detail != null && !detail.isBlank()) {
+                return detail + " — " + count;
             }
-            String lineInfo = detail != null && !detail.isBlank() ? detail + " — " : "";
-            return lineInfo + current + " / " + total;
+            return count;
         }
         return detail != null ? detail : "";
     }
@@ -489,6 +615,19 @@ public class TypologyImportBean implements Serializable {
         uploadedFileName = null;
         step = 1;
         clearScreenStatus();
+        FacesContext fc = FacesContext.getCurrentInstance();
+        String httpSessionId = null;
+        if (fc != null) {
+            HttpSession session = (HttpSession) fc.getExternalContext().getSession(false);
+            if (session != null) {
+                httpSessionId = session.getId();
+            }
+        }
+        if (importProgressJobKey != null) {
+            TypologyImportProgressSession.removeJob(importProgressJobKey, httpSessionId);
+        }
+        clearImportProgressJobKey(fc);
+        importProgress = null;
         TypologyImportProgressSession.fromFacesContext().reset();
     }
 
@@ -505,7 +644,7 @@ public class TypologyImportBean implements Serializable {
     }
 
     private static void updateImportScreen() {
-        PrimeFaces.current().ajax().update(":importScreenStatusPanel :importForm :importProgressPanel");
+        PrimeFaces.current().ajax().update(":importScreenStatusPanel :importForm :importProgressOverlay");
     }
 
     private void clearTypologyFileUploadWidget() {

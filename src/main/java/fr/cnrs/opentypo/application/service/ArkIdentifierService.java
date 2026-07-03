@@ -5,13 +5,18 @@ import fr.cnrs.opentypo.common.constant.EntityConstants;
 import fr.cnrs.opentypo.domain.entity.Entity;
 import fr.cnrs.opentypo.domain.entity.Parametrage;
 import fr.cnrs.opentypo.infrastructure.config.OpentypoArkProperties;
+import fr.cnrs.opentypo.infrastructure.persistence.EntityRepository;
 import fr.cnrs.opentypo.infrastructure.persistence.ParametrageRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
@@ -31,6 +36,7 @@ public class ArkIdentifierService {
     private final OpentypoArkProperties properties;
     private final TypeService typeService;
     private final ParametrageRepository parametrageRepository;
+    private final EntityRepository entityRepository;
 
     /**
      * Si l'entité est un groupe / série / type, statut publique, sans idArk existant,
@@ -41,39 +47,106 @@ public class ArkIdentifierService {
         if (!properties.isEnabled() || entity == null) {
             return;
         }
-        if (!EntityStatusEnum.PUBLIQUE.name().equals(entity.getStatut())) {
+        assignArkIfAbsent(entity, resolveEffectiveNaan(entity), resolveEffectiveShoulder(entity));
+    }
+
+    /**
+     * Attribution ARK en fin de lot d'import : une requête de chargement et un saveAll,
+     * avec NAAN/épaule résolus une seule fois pour le référentiel.
+     */
+    public void ensureArksAfterTypologyImport(Collection<Long> entityIds, Long referenceId) {
+        if (!properties.isEnabled() || entityIds == null || entityIds.isEmpty()) {
             return;
+        }
+        List<Long> ids = entityIds.stream().filter(Objects::nonNull).distinct().toList();
+        if (ids.isEmpty()) {
+            return;
+        }
+        String naan = resolveNaanForReference(referenceId);
+        if (!isAssignableNaan(naan)) {
+            return;
+        }
+        String shoulder = resolveShoulderForReference(referenceId);
+        if (!StringUtils.hasText(shoulder)) {
+            log.debug("ARK batch skipped (épaule non configurée), reference id={}", referenceId);
+            return;
+        }
+        List<Entity> entities = entityRepository.findByIdInWithEntityType(ids);
+        List<Entity> toSave = new ArrayList<>();
+        for (Entity entity : entities) {
+            if (assignArkIfAbsent(entity, naan, shoulder)) {
+                toSave.add(entity);
+            }
+        }
+        if (!toSave.isEmpty()) {
+            entityRepository.saveAll(toSave);
+            log.info("Assigned ARK to {} entities after typology import (reference id={})", toSave.size(), referenceId);
+        }
+    }
+
+    private boolean assignArkIfAbsent(Entity entity, String naan, String shoulder) {
+        if (entity == null) {
+            return false;
+        }
+        if (!EntityStatusEnum.PUBLIQUE.name().equals(entity.getStatut())) {
+            return false;
         }
         if (StringUtils.hasText(entity.getIdArk())) {
-            return;
+            return false;
         }
         if (entity.getId() == null || !isTypologyEntity(entity)) {
-            return;
+            return false;
         }
-
-        String naan = resolveEffectiveNaan(entity);
-        if (!StringUtils.hasText(naan)) {
-            log.debug("ARK skipped (NAAN non configuré), entity id={}", entity.getId());
-            return;
+        if (!isAssignableNaan(naan)) {
+            log.debug("ARK skipped (NAAN non configuré ou invalide), entity id={}", entity.getId());
+            return false;
         }
-        if (LEGACY_PLACEHOLDER_NAAN.equals(naan)) {
-            log.debug("ARK skipped (NAAN placeholder réservé), entity id={}", entity.getId());
-            return;
-        }
-        if (!NAAN_PATTERN.matcher(naan).matches()) {
-            log.debug("ARK skipped (NAAN invalide : '{}'), entity id={}", naan, entity.getId());
-            return;
-        }
-
-        String shoulder = resolveEffectiveShoulder(entity);
         if (!StringUtils.hasText(shoulder)) {
             log.debug("ARK skipped (épaule non configurée), entity id={}", entity.getId());
-            return;
+            return false;
         }
         String typeToken = typeToken(entity);
         String ark = "ark:/" + naan + "/" + shoulder + "-" + typeToken + "-" + entity.getId();
         entity.setIdArk(ark);
         log.info("Assigned ARK {} to entity id={} code={}", ark, entity.getId(), entity.getCode());
+        return true;
+    }
+
+    private boolean isAssignableNaan(String naan) {
+        if (!StringUtils.hasText(naan)) {
+            return false;
+        }
+        if (LEGACY_PLACEHOLDER_NAAN.equals(naan)) {
+            return false;
+        }
+        return NAAN_PATTERN.matcher(naan).matches();
+    }
+
+    private String resolveNaanForReference(Long referenceId) {
+        if (referenceId != null) {
+            Optional<String> fromRef = parametrageRepository.findByEntityId(referenceId)
+                    .map(Parametrage::getArkNaan)
+                    .filter(v -> StringUtils.hasText(v.trim()))
+                    .map(String::trim);
+            if (fromRef.isPresent()) {
+                return fromRef.get();
+            }
+        }
+        return properties.getNaan() != null ? properties.getNaan().trim() : "";
+    }
+
+    private String resolveShoulderForReference(Long referenceId) {
+        if (referenceId != null) {
+            Optional<String> fromRef = parametrageRepository.findByEntityId(referenceId)
+                    .map(Parametrage::getArkShoulder)
+                    .filter(v -> StringUtils.hasText(v.trim()))
+                    .map(String::trim);
+            if (fromRef.isPresent()) {
+                return sanitizeShoulder(fromRef.get());
+            }
+        }
+        String fromApp = properties.getShoulder() != null ? properties.getShoulder().trim() : "";
+        return sanitizeShoulder(fromApp);
     }
 
     private String resolveEffectiveNaan(Entity typologyEntity) {

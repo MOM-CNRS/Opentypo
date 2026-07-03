@@ -101,9 +101,29 @@ public class TypologyImportProgress implements Serializable {
     }
 
     public void tickImporting(int done, int totalRows, int csvRowNumber) {
+        tickImporting(done, totalRows, "Ligne " + csvRowNumber);
+    }
+
+    public void tickImportingElement(int done, int totalRows, TypologyImportKind kind, String targetCode) {
+        tickImporting(done, totalRows, elementLabel(kind, targetCode));
+    }
+
+    public void tickImporting(int done, int totalRows, String elementDescription) {
         current.set(Math.min(done, totalRows));
         total.set(totalRows);
-        detailMessage.set("Ligne " + csvRowNumber);
+        detailMessage.set(elementDescription != null ? elementDescription : "");
+    }
+
+    public static String elementLabel(TypologyImportKind kind, String targetCode) {
+        String kindLabel = switch (kind != null ? kind : TypologyImportKind.NON_CLASSIFIE) {
+            case CATEGORIE -> "Catégorie";
+            case GROUPE -> "Groupe";
+            case SERIE -> "Série";
+            case TYPE_SOUS_SERIE, TYPE_SOUS_GROUPE -> "Type";
+            case NON_CLASSIFIE -> "Élément";
+        };
+        String code = targetCode != null && !targetCode.isBlank() ? targetCode : "?";
+        return kindLabel + " « " + code + " »";
     }
 
     public void completeImporting() {
@@ -111,6 +131,7 @@ public class TypologyImportProgress implements Serializable {
         warningMessage.set(null);
         current.set(total.get());
         operation.set(Operation.IMPORT);
+        detailMessage.set("Import terminé");
         phase.set(Phase.COMPLETE);
     }
 

@@ -220,47 +220,22 @@
                                 </div>
                             </div>
                         </section>
-
-                        <ui:fragment rendered="#{applicationBean.showDatationBlock()}">
-                            <ui:include src="../type/datation.xhtml"/>
-                        </ui:fragment>
+                        <ui:include src="../../commun/entity-detail-heavy-lazy.xhtml">
+                            <ui:param name="lazyInclude" value="/details/series/serie-detail-heavy-body.xhtml"/>
+                            <ui:param name="lazyLoadingMessageKey" value="catalog.detail.heavy.loading"/>
+                            <ui:param name="lazyInsideParentForm" value="true"/>
+                            <ui:param name="lazyPanelKey" value="serH"/>
+                            <ui:param name="lazyAutoRun" value="#{applicationBean.isShowSeriePanel() and applicationBean.entityDetailHeavyPendingLoad}"/>
+                        </ui:include>
 
                         <ui:include src="../../commun/entity-children-lazy.xhtml">
                             <ui:param name="lazyInclude" value="/details/catalogues/liste_types.xhtml"/>
                             <ui:param name="lazyLoadingMessageKey" value="list.types.loadingList"/>
                             <ui:param name="lazyInsideParentForm" value="true"/>
                             <ui:param name="lazyPanelKey" value="ser"/>
-                            <ui:param name="lazyAutoRun" value="#{applicationBean.showSeriePanel and applicationBean.entityChildrenPendingLoad}"/>
+                            <ui:param name="lazyAutoRun" value="#{applicationBean.isShowSeriePanel() and applicationBean.entityChildrenPendingLoad}"/>
                         </ui:include>
 
-                        <ui:include src="../communs/production.xhtml"/>
-
-                        <ui:include src="../type/attestations.xhtml"/>
-
-                        <h:panelGroup rendered="#{applicationBean.isCashTypo() and applicationBean.showDescriptionMonnaieBlock()}">
-                            <ui:include src="../communs/description_monnaie.xhtml"/>
-                        </h:panelGroup>
-                        <h:panelGroup rendered="#{applicationBean.isCashTypo() and applicationBean.showCaracteristiquesPhysiqueMonnaieBlock()}">
-                            <ui:include src="../communs/caracteristiques_physique_monnaie.xhtml"/>
-                        </h:panelGroup>
-
-                        <h:panelGroup rendered="#{applicationBean.isCeramiqueTypo() and applicationBean.showDescriptionBlock()}">
-                            <ui:include src="../communs/description_ceramrique.xhtml"/>
-                        </h:panelGroup>
-                        <h:panelGroup rendered="#{applicationBean.isCeramiqueTypo() and applicationBean.showCaracteristiquesPhysiqueBlock()}">
-                            <ui:include src="../communs/caracteristiques_physique.xhtml"/>
-                        </h:panelGroup>
-
-                        <h:panelGroup rendered="#{applicationBean.isInstrumentumTypo() and applicationBean.showDescriptionBlock()}">
-                            <ui:include src="../communs/description_instrumentum.xhtml"/>
-                        </h:panelGroup>
-                        <h:panelGroup rendered="#{applicationBean.isInstrumentumTypo() and applicationBean.showCaracteristiquesPhysiqueInstrumentumBlock()}">
-                            <ui:include src="../communs/caracteristiques_physique_instrumentum.xhtml"/>
-                        </h:panelGroup>
-
-                        <ui:include src="../communs/commentaire.xhtml"/>
-
-                        <ui:include src="../communs/bibliographie.xhtml"/>
                     </ui:fragment>
                 </h:form>
 

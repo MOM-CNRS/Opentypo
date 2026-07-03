@@ -6,7 +6,10 @@ import fr.cnrs.opentypo.application.service.SerieService;
 import fr.cnrs.opentypo.application.service.TypeService;
 import fr.cnrs.opentypo.common.constant.EntityConstants;
 import fr.cnrs.opentypo.domain.entity.Entity;
+import fr.cnrs.opentypo.domain.entity.EntityMetadata;
 import fr.cnrs.opentypo.infrastructure.persistence.EntityRepository;
+import fr.cnrs.opentypo.infrastructure.config.OpentypoTypologyImportProperties;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.util.StringUtils;
 
 import java.util.HashMap;
@@ -19,6 +22,7 @@ import java.util.Set;
  * Cache code → id pour éviter de recharger toute la hiérarchie à chaque ligne d'import.
  * Les entités sont rechargées par id (compatible avec {@code EntityManager.clear()} entre lots).
  */
+@Slf4j
 final class TypologyImportLookupCache {
 
     private static final String KEY_SEP = "\u001F";
@@ -35,18 +39,63 @@ final class TypologyImportLookupCache {
     private final Map<Long, Long> parentIdByChildId = new HashMap<>();
     private final Set<String> knownLinks = new HashSet<>();
 
-    private TypologyImportLookupCache(EntityRepository entityRepository) {
+    TypologyImportLookupCache(EntityRepository entityRepository) {
         this.entityRepository = entityRepository;
     }
 
     static TypologyImportLookupCache warm(
             Entity reference,
+            EntityRepository entityRepository,
+            OpentypoTypologyImportProperties properties,
             CategoryService categoryService,
             GroupService groupService,
             SerieService serieService,
-            TypeService typeService,
-            EntityRepository entityRepository) {
+            TypeService typeService) {
         TypologyImportLookupCache cache = new TypologyImportLookupCache(entityRepository);
+        if (reference == null || reference.getId() == null) {
+            return cache;
+        }
+        if (properties != null && properties.isSqlLookupEnabled()) {
+            try {
+                String json = entityRepository.loadTypologyImportLookupJsonByReferenceId(reference.getId())
+                        .orElse("[]");
+                TypologyImportLookupHydrator.hydrate(cache, json);
+                log.debug("Warm cache import SQL : référentiel id={}, {} entrée(s)",
+                        reference.getId(), countEntries(json));
+                return cache;
+            } catch (Exception ex) {
+                log.warn("Warm cache import SQL en échec (référentiel id={}), repli JPA : {}",
+                        reference.getId(), ex.getMessage());
+            }
+        }
+        warmViaJpa(cache, reference, categoryService, groupService, serieService, typeService);
+        return cache;
+    }
+
+    private static int countEntries(String json) {
+        if (!StringUtils.hasText(json)) {
+            return 0;
+        }
+        String trimmed = json.trim();
+        if (!trimmed.startsWith("[")) {
+            return 0;
+        }
+        int count = 0;
+        for (int i = 0; i < trimmed.length(); i++) {
+            if (trimmed.charAt(i) == '{') {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    private static void warmViaJpa(
+            TypologyImportLookupCache cache,
+            Entity reference,
+            CategoryService categoryService,
+            GroupService groupService,
+            SerieService serieService,
+            TypeService typeService) {
         for (Entity cat : categoryService.loadCategoriesByReference(reference)) {
             if (!StringUtils.hasText(cat.getCode()) || cat.getId() == null) {
                 continue;
@@ -81,7 +130,30 @@ final class TypologyImportLookupCache {
                 }
             }
         }
-        return cache;
+    }
+
+    void absorbCategory(long entityId, String code) {
+        categoryIdByCode.put(code, entityId);
+    }
+
+    void absorbGroup(long entityId, String catCode, String groupCode) {
+        groupIdByKey.put(gKey(catCode, groupCode), entityId);
+        groupIdInReferenceByCode.putIfAbsent(groupCode, entityId);
+    }
+
+    void absorbSerie(long entityId, String catCode, String groupCode, long groupId, String serieCode) {
+        serieIdByKey.put(sKey(catCode, groupCode, serieCode), entityId);
+        serieIdByGroupId.put(groupScopedKey(groupId, serieCode), entityId);
+    }
+
+    void absorbType(long entityId, String catCode, String groupCode, long groupId, String typeCode) {
+        typeIdByGroupKey.put(tKey(catCode, groupCode, typeCode), entityId);
+        typeIdByGroupId.put(groupScopedKey(groupId, typeCode), entityId);
+    }
+
+    void absorbParentChild(long parentId, long childId) {
+        parentIdByChildId.put(childId, parentId);
+        markLinked(parentId, childId);
     }
 
     void clearEntityInstances() {
@@ -171,39 +243,71 @@ final class TypologyImportLookupCache {
         }
     }
 
+    void registerImportedEntity(long entityId, String code) {
+        Entity stub = new Entity();
+        stub.setId(entityId);
+        EntityMetadata metadata = new EntityMetadata();
+        metadata.setCode(code);
+        stub.setMetadata(metadata);
+        entityById.put(entityId, stub);
+    }
+
+    void registerCategory(long entityId, String code) {
+        if (entityId > 0 && StringUtils.hasText(code)) {
+            categoryIdByCode.put(code, entityId);
+            registerImportedEntity(entityId, code);
+        }
+    }
+
     void registerCategory(Entity entity) {
         if (entity != null && StringUtils.hasText(entity.getCode()) && entity.getId() != null) {
-            categoryIdByCode.put(entity.getCode(), entity.getId());
-            registerLoadedEntity(entity);
+            registerCategory(entity.getId(), entity.getCode());
+        }
+    }
+
+    void registerGroup(String catCode, long entityId, String groupCode) {
+        if (StringUtils.hasText(catCode) && entityId > 0 && StringUtils.hasText(groupCode)) {
+            groupIdByKey.put(gKey(catCode, groupCode), entityId);
+            groupIdInReferenceByCode.putIfAbsent(groupCode, entityId);
+            registerImportedEntity(entityId, groupCode);
         }
     }
 
     void registerGroup(String catCode, Entity group) {
-        if (StringUtils.hasText(catCode) && group != null
-                && StringUtils.hasText(group.getCode()) && group.getId() != null) {
-            groupIdByKey.put(gKey(catCode, group.getCode()), group.getId());
-            groupIdInReferenceByCode.putIfAbsent(group.getCode(), group.getId());
-            registerLoadedEntity(group);
+        if (group != null && StringUtils.hasText(group.getCode()) && group.getId() != null) {
+            registerGroup(catCode, group.getId(), group.getCode());
+        }
+    }
+
+    void registerSerie(String catCode, String groupCode, long entityId, String serieCode) {
+        if (StringUtils.hasText(catCode) && StringUtils.hasText(groupCode) && entityId > 0
+                && StringUtils.hasText(serieCode)) {
+            serieIdByKey.put(sKey(catCode, groupCode, serieCode), entityId);
+            findEntityIdByGroupKey(catCode, groupCode).ifPresent(groupId ->
+                    serieIdByGroupId.put(groupScopedKey(groupId, serieCode), entityId));
+            registerImportedEntity(entityId, serieCode);
         }
     }
 
     void registerSerie(String catCode, String groupCode, Entity serie) {
-        if (StringUtils.hasText(catCode) && StringUtils.hasText(groupCode) && serie != null
-                && StringUtils.hasText(serie.getCode()) && serie.getId() != null) {
-            serieIdByKey.put(sKey(catCode, groupCode, serie.getCode()), serie.getId());
+        if (serie != null && StringUtils.hasText(serie.getCode()) && serie.getId() != null) {
+            registerSerie(catCode, groupCode, serie.getId(), serie.getCode());
+        }
+    }
+
+    void registerType(String catCode, String groupCode, long entityId, String typeCode) {
+        if (StringUtils.hasText(catCode) && StringUtils.hasText(groupCode) && entityId > 0
+                && StringUtils.hasText(typeCode)) {
+            typeIdByGroupKey.put(tKey(catCode, groupCode, typeCode), entityId);
             findEntityIdByGroupKey(catCode, groupCode).ifPresent(groupId ->
-                    serieIdByGroupId.put(groupScopedKey(groupId, serie.getCode()), serie.getId()));
-            registerLoadedEntity(serie);
+                    typeIdByGroupId.put(groupScopedKey(groupId, typeCode), entityId));
+            registerImportedEntity(entityId, typeCode);
         }
     }
 
     void registerType(String catCode, String groupCode, Entity type) {
-        if (StringUtils.hasText(catCode) && StringUtils.hasText(groupCode) && type != null
-                && StringUtils.hasText(type.getCode()) && type.getId() != null) {
-            typeIdByGroupKey.put(tKey(catCode, groupCode, type.getCode()), type.getId());
-            findEntityIdByGroupKey(catCode, groupCode).ifPresent(groupId ->
-                    typeIdByGroupId.put(groupScopedKey(groupId, type.getCode()), type.getId()));
-            registerLoadedEntity(type);
+        if (type != null && StringUtils.hasText(type.getCode()) && type.getId() != null) {
+            registerType(catCode, groupCode, type.getId(), type.getCode());
         }
     }
 

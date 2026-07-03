@@ -384,6 +384,59 @@ public interface EntityRepository extends JpaRepository<Entity, Long> {
     Optional<Entity> findByIdWithImages(@Param("id") Long id);
 
     /**
+     * Charge toutes les données liées à une entité via {@code fn_entity_full_detail} (JSON).
+     */
+    @Query(value = "SELECT fn_entity_full_detail(:id)::text", nativeQuery = true)
+    Optional<String> loadFullDetailJsonById(@Param("id") Long id);
+
+    /**
+     * Fiche + fil d'Ariane + enfants légers via {@code fn_entity_catalog_context}.
+     */
+    @Query(value = "SELECT fn_entity_catalog_context(:id, :includeChildren)::text", nativeQuery = true)
+    Optional<String> loadCatalogContextJsonById(@Param("id") Long id, @Param("includeChildren") boolean includeChildren);
+
+    /**
+     * Shell navigation (identité + fil d'Ariane) via {@code fn_entity_catalog_shell}.
+     */
+    @Query(value = "SELECT fn_entity_catalog_shell(:id)::text", nativeQuery = true)
+    Optional<String> loadCatalogShellJsonById(@Param("id") Long id);
+
+    /**
+     * Enfants légers pour listes catalogue via {@code fn_entity_children_for_catalog}.
+     */
+    @Query(value = "SELECT fn_entity_children_for_catalog(:id)::text", nativeQuery = true)
+    Optional<String> loadCatalogChildrenJsonByParentId(@Param("id") Long id);
+
+    /**
+     * Fil d'Ariane via {@code fn_entity_ancestors_for_catalog}.
+     */
+    @Query(value = "SELECT fn_entity_ancestors_for_catalog(:id)::text", nativeQuery = true)
+    Optional<String> loadCatalogAncestorsJsonById(@Param("id") Long id);
+
+    /**
+     * Enfants catalogue pour plusieurs parents via {@code fn_entity_children_for_catalog_batch}.
+     * {@code parentIdsCsv} : identifiants séparés par des virgules (ex. {@code "1,2,3"}).
+     */
+    @Query(value = """
+            SELECT fn_entity_children_for_catalog_batch(
+                CAST(string_to_array(:parentIdsCsv, ',') AS bigint[])
+            )::text
+            """, nativeQuery = true)
+    Optional<String> loadCatalogChildrenBatchJson(@Param("parentIdsCsv") String parentIdsCsv);
+
+    /**
+     * Hiérarchie typologique sous un référentiel pour le warm cache d'import CSV.
+     */
+    @Query(value = "SELECT fn_typology_import_lookup(:referenceId)::text", nativeQuery = true)
+    Optional<String> loadTypologyImportLookupJsonByReferenceId(@Param("referenceId") Long referenceId);
+
+    /**
+     * Code du type d'entité (lookup léger avant chargement catalogue).
+     */
+    @Query("SELECT e.entityType.code FROM Entity e WHERE e.id = :id")
+    Optional<String> findEntityTypeCodeById(@Param("id") Long id);
+
+    /**
      * Charge les descriptions multilingues d'une entité (requête séparée pour éviter le multi-bag fetch).
      */
     @Query("SELECT DISTINCT e FROM Entity e "

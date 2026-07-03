@@ -506,12 +506,37 @@
     font-size: 0.9rem;
 }
 
-/* Overlay progression : voile lisible + carte opaque pour le message */
 .typology-import-blockui.ui-blockui.ui-widget {
     background: rgba(36, 49, 38, 0.58) !important;
     backdrop-filter: blur(5px);
     -webkit-backdrop-filter: blur(5px);
     border-radius: 0 !important;
+}
+
+.typology-import-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
+    align-items: center;
+    justify-content: center;
+}
+
+.typology-import-overlay--shown {
+    display: flex;
+}
+
+.typology-import-overlay__backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(36, 49, 38, 0.58);
+    backdrop-filter: blur(5px);
+    -webkit-backdrop-filter: blur(5px);
+}
+
+.typology-import-overlay .typology-import-blocking {
+    position: relative;
+    z-index: 1;
 }
 
 .typology-import-blocking {

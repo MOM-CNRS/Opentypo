@@ -1,0 +1,48 @@
+<ui:composition xmlns="http://www.w3.org/1999/xhtml"
+                xmlns:h="http://xmlns.jcp.org/jsf/html"
+                xmlns:ui="http://xmlns.jcp.org/jsf/facelets">
+
+    <div class="reference-bibliographie-subsection">
+        <div class="zotero-bib-html type-detail-prose-block">
+            <h:outputText value="#{applicationBean.zoteroBibliographyHtml}"
+                          escape="false"
+                          rendered="#{not empty applicationBean.zoteroBibliographyHtml}"/>
+            <ui:fragment rendered="#{empty applicationBean.zoteroBibliographyHtml}">
+                <div class="bibliographie-container zotero-attached-chips reference-zotero-chips">
+                    <ui:repeat value="#{applicationBean.zoteroBibliographyDisplayHits}" var="zHit">
+                        <span class="bibliographie-badge zotero-attached-chip">
+                            <h:outputLink value="#{applicationBean.zoteroItemWebUrl(zHit.key)}"
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          styleClass="bibliographie-badge-text zotero-chip-link"
+                                          title="#{msg['modifier.zotero.open.title']}">
+                                <i class="pi pi-link bibliographie-badge-icon" aria-hidden="true"/>
+                                <span class="bibliographie-badge-text">#{zHit.label}</span>
+                            </h:outputLink>
+                        </span>
+                    </ui:repeat>
+                </div>
+                <ui:fragment rendered="#{empty applicationBean.zoteroBibliographyDisplayHits}">
+                    <ul class="zotero-bib-fallback-list">
+                        <ui:repeat value="#{applicationBean.zoteroBibliographyKeyList}" var="zk">
+                            <li>
+                                <h:outputLink value="#{applicationBean.zoteroItemWebUrl(zk)}"
+                                              target="_blank"
+                                              rel="noopener noreferrer"
+                                              styleClass="concept-value-external-link">
+                                    #{msg['reference.bibliography.zotero.fallbackItem']} (#{zk})
+                                    <i class="pi pi-external-link concept-value-external-link-icon" aria-hidden="true"/>
+                                </h:outputLink>
+                            </li>
+                        </ui:repeat>
+                    </ul>
+                </ui:fragment>
+                <h:panelGroup rendered="#{empty applicationBean.zoteroBibliographyDisplayHits}">
+                    <p class="empty-field-message zotero-bib-fallback-hint">
+                        #{msg['reference.bibliography.zotero.formatHint']}
+                    </p>
+                </h:panelGroup>
+            </ui:fragment>
+        </div>
+    </div>
+</ui:composition>

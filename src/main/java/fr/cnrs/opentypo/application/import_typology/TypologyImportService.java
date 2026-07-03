@@ -1,7 +1,5 @@
 package fr.cnrs.opentypo.application.import_typology;
 
-import fr.cnrs.opentypo.application.dto.EntityStatusEnum;
-import fr.cnrs.opentypo.application.dto.ReferenceOpenthesoEnum;
 import fr.cnrs.opentypo.application.service.ArkIdentifierService;
 import fr.cnrs.opentypo.application.service.CategoryService;
 import fr.cnrs.opentypo.application.service.EntityCodeUniquenessService;
@@ -9,27 +7,16 @@ import fr.cnrs.opentypo.application.service.GroupService;
 import fr.cnrs.opentypo.application.service.SerieService;
 import fr.cnrs.opentypo.application.service.TypeService;
 import fr.cnrs.opentypo.common.constant.EntityConstants;
-import fr.cnrs.opentypo.domain.entity.Description;
-import fr.cnrs.opentypo.domain.entity.DescriptionDetail;
-import fr.cnrs.opentypo.domain.entity.DescriptionPate;
 import fr.cnrs.opentypo.domain.entity.Entity;
-import fr.cnrs.opentypo.domain.entity.EntityRelation;
 import fr.cnrs.opentypo.domain.entity.EntityType;
-import fr.cnrs.opentypo.domain.entity.Image;
-import fr.cnrs.opentypo.domain.entity.Label;
 import fr.cnrs.opentypo.domain.entity.Langue;
-import fr.cnrs.opentypo.domain.entity.ReferenceOpentheso;
-import fr.cnrs.opentypo.domain.entity.CaracteristiquePhysique;
-import fr.cnrs.opentypo.domain.entity.CaracteristiquePhysiqueMonnaie;
-import fr.cnrs.opentypo.domain.entity.DescriptionMonnaie;
-import fr.cnrs.opentypo.domain.entity.AuteurScientifique;
 import fr.cnrs.opentypo.domain.entity.Utilisateur;
+import fr.cnrs.opentypo.infrastructure.config.OpentypoTypologyImportProperties;
 import fr.cnrs.opentypo.infrastructure.persistence.AuteurScientifiqueRepository;
 import fr.cnrs.opentypo.infrastructure.persistence.EntityRelationRepository;
 import fr.cnrs.opentypo.infrastructure.persistence.EntityRepository;
 import fr.cnrs.opentypo.infrastructure.persistence.EntityTypeRepository;
 import fr.cnrs.opentypo.infrastructure.persistence.LangueRepository;
-import fr.cnrs.opentypo.infrastructure.persistence.ReferenceOpenthesoRepository;
 import jakarta.annotation.PostConstruct;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -42,7 +29,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
 
 import java.net.URI;
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
@@ -95,8 +81,6 @@ public class TypologyImportService {
     @Autowired
     private LangueRepository langueRepository;
     @Autowired
-    private ReferenceOpenthesoRepository referenceOpenthesoRepository;
-    @Autowired
     private CategoryService categoryService;
     @Autowired
     private GroupService groupService;
@@ -109,13 +93,91 @@ public class TypologyImportService {
     @Autowired
     private ArkIdentifierService arkIdentifierService;
     @Autowired
+    private OpentypoTypologyImportProperties typologyImportProperties;
+    @Autowired
     private AuteurScientifiqueRepository auteurScientifiqueRepository;
     @Autowired
     private PlatformTransactionManager platformTransactionManager;
+    @Autowired
+    private TypologyImportRowPayloadBuilder typologyImportRowPayloadBuilder;
+    @Autowired
+    private TypologyImportRowPersistence typologyImportRowPersistence;
     @PersistenceContext
     private EntityManager entityManager;
 
     private TransactionTemplate importTransactionTemplate;
+
+    private final TypologyImportRowPayloadBuilder.FieldOps rowFieldOps = new TypologyImportRowPayloadBuilder.FieldOps() {
+        @Override
+        public boolean columnInCsv(Set<String> csvHeaders, String columnConstant) {
+            return TypologyImportService.columnInCsv(csvHeaders, columnConstant);
+        }
+
+        @Override
+        public boolean shouldWriteField(Set<String> csvHeaders, String columnConstant, Map<String, String> row, boolean isCreate) {
+            return TypologyImportService.this.shouldWriteField(csvHeaders, columnConstant, row, isCreate);
+        }
+
+        @Override
+        public String getCell(Map<String, String> row, String... keys) {
+            return TypologyImportService.getCell(row, keys);
+        }
+
+        @Override
+        public String trimToNull(String s) {
+            return TypologyImportService.trimToNull(s);
+        }
+
+        @Override
+        public String listToSemicolon(String raw, boolean referencesFormat) {
+            return TypologyImportRowFieldHelper.listToSemicolon(raw, referencesFormat);
+        }
+
+        @Override
+        public String corpusLinksToStorage(String raw) {
+            return TypologyImportRowFieldHelper.corpusLinksToStorage(raw);
+        }
+
+        @Override
+        public Integer parseIntegerCell(String raw) {
+            return TypologyImportRowFieldHelper.parseIntegerCell(raw);
+        }
+
+        @Override
+        public String[] parseLabelUrl(String raw) {
+            return TypologyImportService.parseLabelUrl(raw);
+        }
+
+        @Override
+        public String[] splitPair(String raw) {
+            return TypologyImportService.splitPair(raw);
+        }
+
+        @Override
+        public String firstNonBlank(String first, String second) {
+            return TypologyImportService.firstNonBlank(first, second);
+        }
+
+        @Override
+        public String limitVarcharColumn(String v) {
+            return TypologyImportService.limitVarcharColumn(v);
+        }
+
+        @Override
+        public Optional<TypologyImportRowFieldHelper.ParsedScientificAuthor> parseScientificAuthorToken(String token) {
+            return TypologyImportRowFieldHelper.parseScientificAuthorToken(token);
+        }
+
+        @Override
+        public String getAuthorImportRaw(Map<String, String> row) {
+            return TypologyImportRowFieldHelper.getAuthorImportRaw(row);
+        }
+
+        @Override
+        public boolean columnInCsvScientificAuthors(Set<String> csvHeaders) {
+            return TypologyImportRowFieldHelper.columnInCsvScientificAuthors(csvHeaders);
+        }
+    };
 
     @PostConstruct
     void initImportTransactionTemplate() {
@@ -156,13 +218,26 @@ public class TypologyImportService {
 
         TypologyImportImageUrlCache imageUrlCache = new TypologyImportImageUrlCache();
         TypologyImportLookupCache lookupCache = TypologyImportLookupCache.warm(
-                reference, categoryService, groupService, serieService, typeService, entityRepository);
+                reference, entityRepository, typologyImportProperties,
+                categoryService, groupService, serieService, typeService);
 
         List<Map<String, String>> rows = parsed.rows();
         int n = rows.size();
         if (progress != null) {
             progress.beginAnalyzing(n);
         }
+
+        Set<String> uniqueImageUrls = TypologyImportImageUrlCache.collectUniqueImageUrls(rows);
+        if (!uniqueImageUrls.isEmpty()) {
+            long imageWarmStart = System.nanoTime();
+            imageUrlCache.warm(uniqueImageUrls,
+                    typologyImportProperties.isImageNetworkValidation(),
+                    typologyImportProperties.getImageValidationParallelism());
+            long imageWarmMs = (System.nanoTime() - imageWarmStart) / 1_000_000L;
+            log.info("Analyse : {} URL(s) d'image uniques validées en {} ms (réseau={})",
+                    uniqueImageUrls.size(), imageWarmMs, typologyImportProperties.isImageNetworkValidation());
+        }
+
         List<List<String>> err = new ArrayList<>();
         List<List<String>> warn = new ArrayList<>();
         for (int i = 0; i < n; i++) {
@@ -207,7 +282,7 @@ public class TypologyImportService {
             validateImportScopedCode(lookupCache, kinds[rowIndex], targets[rowIndex], ccArr[rowIndex], cgArr[rowIndex],
                     csArr[rowIndex], err.get(rowIndex));
 
-            previewImages(row, warn.get(rowIndex), imageUrlCache);
+            imageUrlCache.addInvalidUrlWarnings(row, warn.get(rowIndex));
             if (collectionProfile == TypologyImportCollectionProfile.MONNAIE) {
                 previewOpenThesoMonnaie(row, err.get(rowIndex));
             } else if (collectionProfile == TypologyImportCollectionProfile.INSTRUMENTUM) {
@@ -298,7 +373,7 @@ public class TypologyImportService {
                     warn.get(i)));
         }
 
-        return new TypologyImportAnalyzeResult(allOk && blocking.isEmpty(), blocking, previews, parsed, imageUrlCache);
+        return new TypologyImportAnalyzeResult(allOk && blocking.isEmpty(), blocking, previews, parsed, imageUrlCache, lookupCache);
     }
 
     /**
@@ -306,7 +381,7 @@ public class TypologyImportService {
      */
     public void execute(Entity reference, TypologyCsvParser.ParsedCsv parsed, Utilisateur user,
                         TypologyImportCollectionProfile collectionProfile) {
-        failIfNotSuccessful(executeImport(reference, parsed, user, collectionProfile, null, false, null, null));
+        failIfNotSuccessful(executeImport(reference, parsed, user, collectionProfile, null, false, null, null, null));
     }
 
     /**
@@ -314,7 +389,7 @@ public class TypologyImportService {
      */
     public void execute(Entity reference, TypologyCsvParser.ParsedCsv parsed, Utilisateur user,
                         TypologyImportCollectionProfile collectionProfile, TypologyImportProgress progress) {
-        failIfNotSuccessful(executeImport(reference, parsed, user, collectionProfile, progress, false, null, null));
+        failIfNotSuccessful(executeImport(reference, parsed, user, collectionProfile, progress, false, null, null, null));
     }
 
     /**
@@ -323,13 +398,12 @@ public class TypologyImportService {
     public void execute(Entity reference, TypologyCsvParser.ParsedCsv parsed, Utilisateur user,
                         TypologyImportCollectionProfile collectionProfile, TypologyImportProgress progress,
                         boolean skipPriorAnalysis) {
-        failIfNotSuccessful(executeImport(reference, parsed, user, collectionProfile, progress, skipPriorAnalysis, null, null));
+        failIfNotSuccessful(executeImport(reference, parsed, user, collectionProfile, progress, skipPriorAnalysis, null, null, null));
     }
 
     private static final int IMPORT_BATCH_SIZE = 250;
     private static final int IMPORT_PROGRESS_LOG_EVERY = 250;
-    private static final int IMPORT_PROGRESS_PUBLISH_EVERY = 50;
-    private static final int IMPORT_FLUSH_EVERY = 50;
+    private static final int IMPORT_PROGRESS_PUBLISH_EVERY = 1;
 
     /**
      * Applique l'import par lots avec progression et publication session HTTP pour le poll UI.
@@ -337,7 +411,7 @@ public class TypologyImportService {
     public TypologyImportExecutionResult executeImport(Entity reference, TypologyCsvParser.ParsedCsv parsed, Utilisateur user,
                         TypologyImportCollectionProfile collectionProfile, TypologyImportProgress progress,
                         boolean skipPriorAnalysis, TypologyImportAnalyzeResult priorAnalysis,
-                        jakarta.servlet.http.HttpSession httpSession) {
+                        String progressJobKey, String httpSessionId) {
         Entity ref = entityRepository.findById(Objects.requireNonNull(reference.getId()))
                 .orElseThrow(() -> new IllegalArgumentException("Référentiel introuvable."));
         if (ref.getEntityType() == null
@@ -349,16 +423,17 @@ public class TypologyImportService {
         }
 
         TypologyImportImageUrlCache imageUrlCache = resolveImageUrlCache(skipPriorAnalysis, priorAnalysis);
+        TypologyImportAnalyzeResult inlineAnalysis = null;
 
         if (!skipPriorAnalysis) {
-            TypologyImportAnalyzeResult analysis = analyze(ref, parsed, collectionProfile);
-            if (!analysis.successful()) {
+            inlineAnalysis = analyze(ref, parsed, collectionProfile);
+            if (!inlineAnalysis.successful()) {
                 throw new IllegalStateException("L'analyse signale des erreurs bloquantes ; import annulé.");
             }
-            imageUrlCache = analysis.imageUrlCache() != null ? analysis.imageUrlCache() : imageUrlCache;
+            imageUrlCache = inlineAnalysis.imageUrlCache() != null ? inlineAnalysis.imageUrlCache() : imageUrlCache;
         } else if (progress != null) {
             progress.setPreparingImport("Préparation de l'import…");
-            publishProgress(httpSession, progress);
+            publishProgress(progressJobKey, httpSessionId, progress);
         }
 
         List<Map<String, String>> rows = parsed.rows();
@@ -380,7 +455,7 @@ public class TypologyImportService {
                 if (progress != null && (i % 200 == 0 || i == n - 1)) {
                     progress.setPreparingImport("Classification des lignes…");
                     progress.tickImporting(0, n, i + 2);
-                    publishProgress(httpSession, progress);
+                    publishProgress(progressJobKey, httpSessionId, progress);
                 }
             }
         } else {
@@ -418,11 +493,11 @@ public class TypologyImportService {
                 importTotal, IMPORT_BATCH_SIZE, ref.getId());
         if (progress != null) {
             progress.setPreparingImport("Enregistrement en base…");
-            publishProgress(httpSession, progress);
+            publishProgress(progressJobKey, httpSessionId, progress);
         }
 
-        TypologyImportLookupCache lookupCache = TypologyImportLookupCache.warm(
-                ref, categoryService, groupService, serieService, typeService, entityRepository);
+        TypologyImportLookupCache lookupCache = resolveLookupCache(
+                ref, skipPriorAnalysis, priorAnalysis, inlineAnalysis);
         TypologyImportAuthorCache authorCache = new TypologyImportAuthorCache(auteurScientifiqueRepository);
         Langue langLabel = resolveLangCode("fr", "fr");
         Langue langDesc = langLabel;
@@ -435,10 +510,11 @@ public class TypologyImportService {
         for (List<Integer> batch : batches) {
             final int batchSize = batch.size();
             final TypologyImportImageUrlCache batchImageCache = imageUrlCache;
+            final int doneBeforeBatch = importDone;
             try {
                 importTransactionTemplate.executeWithoutResult(status ->
                         processImportBatch(ctx, batch, lookupCache, authorCache, batchImageCache,
-                                user, langLabel, langDesc));
+                                user, langLabel, langDesc, progress, progressJobKey, httpSessionId, doneBeforeBatch));
             } catch (Exception ex) {
                 String rootMessage = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
                 if (importDone > 0) {
@@ -446,8 +522,9 @@ public class TypologyImportService {
                             + " lignes enregistrées avant l'arrêt : " + rootMessage;
                     log.warn("Import partiel (référentiel id={}) : {}", ref.getId(), partialMsg, ex);
                     if (progress != null) {
-                        progress.tickImporting(importDone, importTotal, batch.get(0) + 2);
-                        publishProgress(httpSession, progress);
+                        progress.tickImporting(importDone, importTotal,
+                                importDone + " / " + importTotal + " enregistrées");
+                        publishProgress(progressJobKey, httpSessionId, progress);
                     }
                     return TypologyImportExecutionResult.partial(
                             importDone, importTotal, batch.get(0) + 2, partialMsg);
@@ -457,13 +534,7 @@ public class TypologyImportService {
             }
             entityManager.clear();
             lookupCache.clearEntityInstances();
-            for (int idx : batch) {
-                importDone++;
-                if (progress != null && (importDone % IMPORT_PROGRESS_PUBLISH_EVERY == 0 || importDone == importTotal)) {
-                    progress.tickImporting(importDone, importTotal, idx + 2);
-                    publishProgress(httpSession, progress);
-                }
-            }
+            importDone += batchSize;
             if (importDone % IMPORT_PROGRESS_LOG_EVERY == 0 || importDone == importTotal) {
                 log.info("Import progression : {}/{} (référentiel id={})", importDone, importTotal, ref.getId());
             }
@@ -521,6 +592,24 @@ public class TypologyImportService {
         return new TypologyImportImageUrlCache();
     }
 
+    private TypologyImportLookupCache resolveLookupCache(
+            Entity reference,
+            boolean skipPriorAnalysis,
+            TypologyImportAnalyzeResult priorAnalysis,
+            TypologyImportAnalyzeResult inlineAnalysis) {
+        if (skipPriorAnalysis && priorAnalysis != null && priorAnalysis.lookupCache() != null) {
+            log.info("Import : réutilisation du cache hiérarchie de l'analyse (référentiel id={})",
+                    reference.getId());
+            return priorAnalysis.lookupCache();
+        }
+        if (inlineAnalysis != null && inlineAnalysis.lookupCache() != null) {
+            return inlineAnalysis.lookupCache();
+        }
+        return TypologyImportLookupCache.warm(
+                reference, entityRepository, typologyImportProperties,
+                categoryService, groupService, serieService, typeService);
+    }
+
     private void processImportBatch(
             ImportExecutionContext ctx,
             List<Integer> batchIndices,
@@ -529,29 +618,236 @@ public class TypologyImportService {
             TypologyImportImageUrlCache imageUrlCache,
             Utilisateur user,
             Langue langLabel,
-            Langue langDesc) {
+            Langue langDesc,
+            TypologyImportProgress progress,
+            String progressJobKey,
+            String httpSessionId,
+            int doneBeforeBatch) {
         Entity ref = entityRepository.findById(Objects.requireNonNull(ctx.referenceId()))
                 .orElseThrow(() -> new IllegalArgumentException("Référentiel introuvable."));
         lookupCache.registerLoadedEntity(ref);
-        int flushed = 0;
+
+        List<Long> importedEntityIds = new ArrayList<>(batchIndices.size());
+        int segmentRank = -1;
+        List<PreparedImportRow> segment = new ArrayList<>();
+        int batchDone = 0;
+
         for (int idx : batchIndices) {
+            TypologyImportKind rowKind = ctx.kinds()[idx];
+            int rowRank = importKindBatchRank(rowKind);
+            if (segmentRank >= 0 && rowRank != segmentRank) {
+                flushImportSegment(segment, lookupCache, importedEntityIds);
+                segment.clear();
+            }
+            segmentRank = rowRank;
+
             Map<String, String> row = ctx.rows().get(idx);
             HierarchyCodes codes = hierarchyCodesFromRow(row);
-            applyRow(ref, row, ctx.kinds()[idx], ctx.targets()[idx],
+            PreparedImportRow prepared = buildPreparedRow(
+                    ref, row, rowKind, ctx.targets()[idx],
                     codes.categorie(), codes.groupe(), codes.serie(),
                     ctx.catType(), ctx.grpType(), ctx.serType(), ctx.typType(),
-                    user, ctx.csvHeaders(), ctx.collectionProfile(), lookupCache, authorCache, imageUrlCache,
-                    langLabel, langDesc);
-            flushed++;
-            if (flushed % IMPORT_FLUSH_EVERY == 0) {
-                entityRepository.flush();
+                    user, ctx.csvHeaders(), ctx.collectionProfile(),
+                    lookupCache, authorCache, imageUrlCache, langLabel, langDesc);
+            segment.add(prepared);
+
+            batchDone++;
+            int globalDone = doneBeforeBatch + batchDone;
+            if (progress != null && (globalDone % IMPORT_PROGRESS_PUBLISH_EVERY == 0
+                    || globalDone == ctx.importTotal())) {
+                progress.tickImportingElement(globalDone, ctx.importTotal(), rowKind, ctx.targets()[idx]);
+                publishProgress(progressJobKey, httpSessionId, progress);
+            }
+        }
+        flushImportSegment(segment, lookupCache, importedEntityIds);
+
+        arkIdentifierService.ensureArksAfterTypologyImport(importedEntityIds, ctx.referenceId());
+    }
+
+    private void flushImportSegment(
+            List<PreparedImportRow> segment,
+            TypologyImportLookupCache lookupCache,
+            List<Long> importedEntityIds) {
+        if (segment.isEmpty()) {
+            return;
+        }
+        int batchSize = Math.max(1, typologyImportProperties.getSqlBatchSize());
+        for (int from = 0; from < segment.size(); from += batchSize) {
+            int to = Math.min(from + batchSize, segment.size());
+            List<PreparedImportRow> chunk = segment.subList(from, to);
+            List<TypologyImportRowPayload> payloads = chunk.stream()
+                    .map(PreparedImportRow::payload)
+                    .toList();
+            List<Long> entityIds = typologyImportRowPersistence.importRows(payloads);
+            for (int i = 0; i < chunk.size(); i++) {
+                long entityId = entityIds.get(i);
+                registerAfterImport(chunk.get(i), entityId, lookupCache);
+                importedEntityIds.add(entityId);
             }
         }
     }
 
-    private static void publishProgress(jakarta.servlet.http.HttpSession httpSession, TypologyImportProgress progress) {
-        if (httpSession != null && progress != null) {
-            TypologyImportProgressSession.publish(httpSession, progress);
+    private record PreparedImportRow(
+            TypologyImportRowPayload payload,
+            TypologyImportKind kind,
+            String targetCode,
+            String catCode,
+            String groupCode,
+            String serieCode,
+            long parentEntityId) {
+    }
+
+    private static int importKindBatchRank(TypologyImportKind kind) {
+        if (kind == null) {
+            return 99;
+        }
+        return switch (kind) {
+            case CATEGORIE -> 0;
+            case GROUPE -> 1;
+            case SERIE -> 2;
+            case TYPE_SOUS_SERIE, TYPE_SOUS_GROUPE -> 3;
+            case NON_CLASSIFIE -> 99;
+        };
+    }
+
+    private PreparedImportRow buildPreparedRow(
+            Entity reference, Map<String, String> row, TypologyImportKind kind, String targetCode,
+            String cc, String cg, String cs,
+            EntityType catType, EntityType grpType, EntityType serType, EntityType typType,
+            Utilisateur user, Set<String> csvHeaders,
+            TypologyImportCollectionProfile collectionProfile,
+            TypologyImportLookupCache lookupCache,
+            TypologyImportAuthorCache authorCache,
+            TypologyImportImageUrlCache imageUrlCache,
+            Langue langLabel, Langue langDesc) {
+
+        String statutStr = null;
+
+        return switch (kind) {
+            case CATEGORIE -> buildCategoryPreparedRow(
+                    reference, targetCode, langLabel, langDesc, statutStr, row, catType, user,
+                    csvHeaders, collectionProfile, authorCache, imageUrlCache, lookupCache);
+            case GROUPE -> {
+                Entity cat = lookupCache.findCategory(cc).orElseThrow(() -> missingParent(
+                        "catégorie", cc, null, null));
+                yield buildChildPreparedRow(
+                        cat, cc, null, null, targetCode, EntityConstants.ENTITY_TYPE_GROUP, grpType,
+                        langLabel, langDesc, statutStr, row, user, csvHeaders, collectionProfile,
+                        lookupCache, authorCache, imageUrlCache, kind);
+            }
+            case SERIE -> {
+                Entity grp = lookupCache.findGroup(cc, cg).orElseThrow(() -> missingParent(
+                        "groupe", cg, cc, null));
+                yield buildChildPreparedRow(
+                        grp, cc, cg, null, targetCode, EntityConstants.ENTITY_TYPE_SERIES, serType,
+                        langLabel, langDesc, statutStr, row, user, csvHeaders, collectionProfile,
+                        lookupCache, authorCache, imageUrlCache, kind);
+            }
+            case TYPE_SOUS_SERIE -> {
+                Entity serie = lookupCache.findSerie(cc, cg, cs).orElseThrow(() -> missingParent(
+                        "série", cs, cc, cg));
+                yield buildChildPreparedRow(
+                        serie, cc, cg, cs, targetCode, EntityConstants.ENTITY_TYPE_TYPE, typType,
+                        langLabel, langDesc, statutStr, row, user, csvHeaders, collectionProfile,
+                        lookupCache, authorCache, imageUrlCache, kind);
+            }
+            case TYPE_SOUS_GROUPE -> {
+                Entity grp = lookupCache.findGroup(cc, cg).orElseThrow(() -> missingParent(
+                        "groupe", cg, cc, null));
+                yield buildChildPreparedRow(
+                        grp, cc, cg, null, targetCode, EntityConstants.ENTITY_TYPE_TYPE, typType,
+                        langLabel, langDesc, statutStr, row, user, csvHeaders, collectionProfile,
+                        lookupCache, authorCache, imageUrlCache, kind);
+            }
+            case NON_CLASSIFIE ->
+                    throw new IllegalStateException("Ligne non classifiable : ne doit pas être importée.");
+        };
+    }
+
+    private static IllegalStateException missingParent(
+            String level, String code, String catCode, String groupCode) {
+        String path = StringUtils.hasText(catCode)
+                ? " (catégorie « " + catCode + "»"
+                + (StringUtils.hasText(groupCode) ? ", groupe « " + groupCode + "»" : "")
+                + ")"
+                : "";
+        return new IllegalStateException(
+                "Parent introuvable pour l'import : " + level + " « " + code + " »" + path
+                        + " — vérifiez la hiérarchie ou l'ordre des lignes dans le fichier.");
+    }
+
+    private PreparedImportRow buildCategoryPreparedRow(
+            Entity reference, String code,
+            Langue langLabel, Langue langDesc, String statutStr,
+            Map<String, String> row, EntityType catType, Utilisateur user,
+            Set<String> csvHeaders, TypologyImportCollectionProfile collectionProfile,
+            TypologyImportAuthorCache authorCache,
+            TypologyImportImageUrlCache imageUrlCache,
+            TypologyImportLookupCache lookupCache) {
+        Optional<Long> existingId = lookupCache.findEntityIdByCategoryCode(code);
+        boolean isCreate = existingId.isEmpty();
+        TypologyImportRowPayload payload = typologyImportRowPayloadBuilder.build(
+                rowFieldOps, reference.getId(), catType, code, existingId.orElse(null), isCreate, false,
+                statutStr, user, row, csvHeaders, collectionProfile, authorCache, imageUrlCache, langLabel, langDesc);
+        return new PreparedImportRow(
+                payload, TypologyImportKind.CATEGORIE, code, null, null, null, reference.getId());
+    }
+
+    private PreparedImportRow buildChildPreparedRow(
+            Entity parent, String cc, String cg, String cs,
+            String code, String expectedTypeCode, EntityType concreteType,
+            Langue langLabel, Langue langDesc, String statutStr,
+            Map<String, String> row, Utilisateur user, Set<String> csvHeaders,
+            TypologyImportCollectionProfile collectionProfile,
+            TypologyImportLookupCache lookupCache,
+            TypologyImportAuthorCache authorCache,
+            TypologyImportImageUrlCache imageUrlCache,
+            TypologyImportKind kind) {
+        Entity lookupParent = resolveLookupParent(parent, expectedTypeCode);
+        Optional<Long> existingId = lookupCache.findExistingChildEntityId(lookupParent, expectedTypeCode, code);
+        boolean isCreate = existingId.isEmpty();
+        if (isCreate) {
+            assertImportCodeAvailableOnCreate(lookupParent, expectedTypeCode, code, lookupCache);
+        }
+        boolean reparent = false;
+        if (!isCreate) {
+            Long childId = existingId.get();
+            Optional<Long> knownParentId = lookupCache.getKnownParentId(childId);
+            if (knownParentId.isPresent()) {
+                reparent = !Objects.equals(knownParentId.get(), parent.getId());
+            } else {
+                Entity childRef = new Entity();
+                childRef.setId(childId);
+                Entity currentParent = entityRelationRepository.findParentsByChild(childRef).stream()
+                        .findFirst().orElse(null);
+                reparent = currentParent == null || !Objects.equals(currentParent.getId(), parent.getId());
+            }
+        }
+        TypologyImportRowPayload payload = typologyImportRowPayloadBuilder.build(
+                rowFieldOps, parent.getId(), concreteType, code, existingId.orElse(null), isCreate, reparent,
+                statutStr, user, row, csvHeaders, collectionProfile, authorCache, imageUrlCache, langLabel, langDesc);
+        return new PreparedImportRow(payload, kind, code, cc, cg, cs, parent.getId());
+    }
+
+    private void registerAfterImport(
+            PreparedImportRow row, long entityId, TypologyImportLookupCache lookupCache) {
+        lookupCache.registerParentChild(row.parentEntityId(), entityId);
+        switch (row.kind()) {
+            case CATEGORIE -> lookupCache.registerCategory(entityId, row.targetCode());
+            case GROUPE -> lookupCache.registerGroup(row.catCode(), entityId, row.targetCode());
+            case SERIE -> lookupCache.registerSerie(row.catCode(), row.groupCode(), entityId, row.targetCode());
+            case TYPE_SOUS_SERIE, TYPE_SOUS_GROUPE ->
+                    lookupCache.registerType(row.catCode(), row.groupCode(), entityId, row.targetCode());
+            case NON_CLASSIFIE ->
+                    throw new IllegalStateException("Ligne non classifiable : ne doit pas être importée.");
+        }
+    }
+
+    private static void publishProgress(String progressJobKey, String httpSessionId, TypologyImportProgress progress) {
+        if (progressJobKey != null && progress != null) {
+            TypologyImportProgressSession.publishJob(progressJobKey, progress, httpSessionId);
+        } else if (httpSessionId != null && progress != null) {
+            TypologyImportProgressSession.publishJob(null, progress, httpSessionId);
         }
     }
 
@@ -579,95 +875,6 @@ public class TypologyImportService {
         return true;
     }
 
-    private void applyRow(Entity reference, Map<String, String> row, TypologyImportKind kind, String targetCode,
-                          String cc, String cg, String cs,
-                          EntityType catType, EntityType grpType, EntityType serType, EntityType typType,
-                          Utilisateur user, Set<String> csvHeaders,
-                          TypologyImportCollectionProfile collectionProfile,
-                          TypologyImportLookupCache lookupCache,
-                          TypologyImportAuthorCache authorCache,
-                          TypologyImportImageUrlCache imageUrlCache,
-                          Langue langLabel, Langue langDesc) {
-
-        String statutStr = null;
-
-        switch (kind) {
-            case CATEGORIE -> {
-                Entity saved = upsertCategory(reference, targetCode, langLabel, langDesc,
-                        statutStr, row, catType, user, csvHeaders, collectionProfile,
-                        lookupCache, authorCache, imageUrlCache);
-                lookupCache.registerCategory(saved);
-            }
-            case GROUPE -> {
-                Entity cat = lookupCache.findCategory(cc).orElseThrow();
-                Entity saved = upsertChild(cat, targetCode, EntityConstants.ENTITY_TYPE_GROUP, grpType,
-                        langLabel, langDesc, statutStr, row, user, csvHeaders, collectionProfile,
-                        lookupCache, authorCache, imageUrlCache);
-                lookupCache.registerGroup(cc, saved);
-            }
-            case SERIE -> {
-                Entity grp = lookupCache.findGroup(cc, cg).orElseThrow();
-                Entity saved = upsertChild(grp, targetCode, EntityConstants.ENTITY_TYPE_SERIES, serType,
-                        langLabel, langDesc, statutStr, row, user, csvHeaders, collectionProfile,
-                        lookupCache, authorCache, imageUrlCache);
-                lookupCache.registerSerie(cc, cg, saved);
-            }
-            case TYPE_SOUS_SERIE -> {
-                Entity serie = lookupCache.findSerie(cc, cg, cs).orElseThrow();
-                Entity saved = upsertChild(serie, targetCode, EntityConstants.ENTITY_TYPE_TYPE, typType,
-                        langLabel, langDesc, statutStr, row, user, csvHeaders, collectionProfile,
-                        lookupCache, authorCache, imageUrlCache);
-                lookupCache.registerType(cc, cg, saved);
-            }
-            case TYPE_SOUS_GROUPE -> {
-                Entity grp = lookupCache.findGroup(cc, cg).orElseThrow();
-                Entity saved = upsertChild(grp, targetCode, EntityConstants.ENTITY_TYPE_TYPE, typType,
-                        langLabel, langDesc, statutStr, row, user, csvHeaders, collectionProfile,
-                        lookupCache, authorCache, imageUrlCache);
-                lookupCache.registerType(cc, cg, saved);
-            }
-            case NON_CLASSIFIE ->
-                    throw new IllegalStateException("Ligne non classifiable : ne doit pas être importée.");
-        }
-    }
-
-    private Entity upsertCategory(Entity reference, String code,
-                                Langue langLabel, Langue langDesc, String statutStr,
-                                Map<String, String> row, EntityType catType, Utilisateur user,
-                                Set<String> csvHeaders, TypologyImportCollectionProfile collectionProfile,
-                                TypologyImportLookupCache lookupCache,
-                                TypologyImportAuthorCache authorCache,
-                                TypologyImportImageUrlCache imageUrlCache) {
-        Optional<Long> existingId = lookupCache.findEntityIdByCategoryCode(code);
-        boolean isCreate = existingId.isEmpty();
-        Entity entity;
-        if (existingId.isEmpty()) {
-            entity = new Entity();
-            entity.setEntityType(catType);
-            entity.setCode(code);
-            entity.setCreateDate(LocalDateTime.now());
-            attachAuthor(entity, user);
-            entity.setStatut(statutStr != null ? statutStr : EntityStatusEnum.PROPOSITION.name());
-            entity = entityRepository.save(entity);
-            linkParentChild(reference, entity, lookupCache);
-        } else {
-            entity = loadEntityForImport(existingId.get(), lookupCache);
-            entity.setStatut(statutStr != null ? statutStr : entity.getStatut());
-            if (!lookupCache.isKnownLinked(reference.getId(), entity.getId())
-                    && !entityRelationRepository.existsByParentAndChild(reference.getId(), entity.getId())) {
-                linkParentChild(reference, entity, lookupCache);
-            }
-        }
-        applyFrenchPrimaryLabelsDescriptions(entity, code, langLabel, langDesc, row, csvHeaders, isCreate);
-        replaceLocalizedTexts(entity, row, csvHeaders, isCreate);
-        replaceMetadata(entity, row, csvHeaders, isCreate);
-        replaceImages(entity, row, csvHeaders, isCreate, imageUrlCache);
-        replaceOpenTheso(entity, row, csvHeaders, isCreate);
-        applyTypologySpecificDetails(entity, row, csvHeaders, isCreate, collectionProfile);
-        replaceAuteursScientifiques(entity, row, csvHeaders, authorCache);
-        return entityRepository.save(entity);
-    }
-
     private Entity resolveLookupParent(Entity parent, String expectedTypeCode) {
         if (EntityConstants.ENTITY_TYPE_TYPE.equals(expectedTypeCode)) {
             return entityCodeUniquenessService.resolveGroup(parent).orElse(parent);
@@ -675,832 +882,8 @@ public class TypologyImportService {
         return parent;
     }
 
-    private Entity upsertChild(Entity parent, String code, String expectedTypeCode, EntityType concreteType,
-                             Langue langLabel, Langue langDesc, String statutStr,
-                             Map<String, String> row, Utilisateur user, Set<String> csvHeaders,
-                             TypologyImportCollectionProfile collectionProfile,
-                             TypologyImportLookupCache lookupCache,
-                             TypologyImportAuthorCache authorCache,
-                             TypologyImportImageUrlCache imageUrlCache) {
-        Optional<Long> existingId = lookupCache.findExistingChildEntityId(
-                resolveLookupParent(parent, expectedTypeCode), expectedTypeCode, code);
-        boolean isCreate = existingId.isEmpty();
-        Entity entity;
-        if (existingId.isEmpty()) {
-            assertImportCodeAvailableOnCreate(
-                    resolveLookupParent(parent, expectedTypeCode), expectedTypeCode, code, lookupCache);
-            entity = new Entity();
-            entity.setEntityType(concreteType);
-            entity.setCode(code);
-            entity.setCreateDate(LocalDateTime.now());
-            attachAuthor(entity, user);
-            entity.setStatut(statutStr != null ? statutStr : EntityStatusEnum.PROPOSITION.name());
-            entity = entityRepository.save(entity);
-            linkParentChild(parent, entity, lookupCache);
-        } else {
-            entity = loadEntityForImport(existingId.get(), lookupCache);
-            if (entity.getEntityType() == null || !expectedTypeCode.equals(entity.getEntityType().getCode())) {
-                throw new IllegalStateException("Le code « " + code + " » existe avec un autre type d'entité.");
-            }
-            Optional<Long> knownParentId = lookupCache.getKnownParentId(entity.getId());
-            if (knownParentId.isPresent()) {
-                if (!Objects.equals(knownParentId.get(), parent.getId())) {
-                    typeService.changeTypeParent(entity, parent);
-                    entity = loadEntityForImport(entity.getId(), lookupCache);
-                }
-            } else {
-                Entity currentParent = entityRelationRepository.findParentsByChild(entity).stream()
-                        .findFirst().orElse(null);
-                if (currentParent == null || !Objects.equals(currentParent.getId(), parent.getId())) {
-                    typeService.changeTypeParent(entity, parent);
-                    entity = loadEntityForImport(entity.getId(), lookupCache);
-                }
-                lookupCache.registerParentChild(parent.getId(), entity.getId());
-            }
-            entity.setStatut(statutStr != null ? statutStr : entity.getStatut());
-        }
-        applyFrenchPrimaryLabelsDescriptions(entity, code, langLabel, langDesc, row, csvHeaders, isCreate);
-        replaceLocalizedTexts(entity, row, csvHeaders, isCreate);
-        replaceMetadata(entity, row, csvHeaders, isCreate);
-        replaceImages(entity, row, csvHeaders, isCreate, imageUrlCache);
-        replaceOpenTheso(entity, row, csvHeaders, isCreate);
-        applyTypologySpecificDetails(entity, row, csvHeaders, isCreate, collectionProfile);
-        replaceAuteursScientifiques(entity, row, csvHeaders, authorCache);
-        arkIdentifierService.ensureArkIfAbsentForPublishedTypologyEntity(entity);
-        return entityRepository.save(entity);
-    }
-
-    private void applyTypologySpecificDetails(Entity entity, Map<String, String> row, Set<String> csvHeaders,
-                                              boolean isCreate, TypologyImportCollectionProfile collectionProfile) {
-        if (collectionProfile == TypologyImportCollectionProfile.MONNAIE) {
-            replaceMonnaieDetails(entity, row, csvHeaders, isCreate);
-        } else if (collectionProfile == TypologyImportCollectionProfile.INSTRUMENTUM) {
-            replaceInstrumentumDetails(entity, row, csvHeaders, isCreate);
-        } else {
-            replaceCeramiqueDetails(entity, row, csvHeaders, isCreate);
-        }
-    }
-
-    private void replaceInstrumentumDetails(Entity entity, Map<String, String> row, Set<String> csvHeaders, boolean isCreate) {
-        applyDescriptionDetailInstrumentum(entity, row, csvHeaders, isCreate);
-        applyInstrumentumOpenthesoReferenceFields(entity, row, csvHeaders, isCreate);
-        applyCaracteristiquePhysiqueInstrumentum(entity, row, csvHeaders, isCreate);
-        replaceAiresCirculation(entity, row, csvHeaders, isCreate);
-    }
-
-    private void applyDescriptionDetailInstrumentum(Entity entity, Map<String, String> row, Set<String> csvHeaders, boolean isCreate) {
-        boolean touchDecors = shouldWriteField(csvHeaders, TypologyImportCeramiqueConstants.COL_DESCRIPTION_DECORS, row, isCreate);
-        boolean touchMarques = shouldWriteField(csvHeaders, TypologyImportCeramiqueConstants.COL_DESCRIPTION_MARQUES, row, isCreate);
-        if (!touchDecors && !touchMarques) {
-            return;
-        }
-        DescriptionDetail dd = entity.getDescriptionDetail();
-        if (dd == null) {
-            dd = new DescriptionDetail();
-            dd.setEntity(entity);
-            entity.setDescriptionDetail(dd);
-        }
-        if (touchDecors) {
-            dd.setDecors(trimToNull(getCell(row, TypologyImportCeramiqueConstants.COL_DESCRIPTION_DECORS)));
-        }
-        if (touchMarques) {
-            dd.setMarques(listToSemicolon(getCell(row, TypologyImportCeramiqueConstants.COL_DESCRIPTION_MARQUES), false));
-        }
-    }
-
-    /**
-     * Catégorie fonctionnelle (lien entité) ; relation d'imitation et dénomination (métadonnées texte alimentées depuis OpenTheso).
-     */
-    private void applyInstrumentumOpenthesoReferenceFields(Entity entity, Map<String, String> row, Set<String> csvHeaders,
-                                                            boolean isCreate) {
-        boolean touchCat = shouldWriteField(csvHeaders, TypologyImportInstrumentumConstants.COL_DESCRIPTION_CATEGORIE_FONCTIONNELLE, row, isCreate);
-        boolean touchRel = shouldWriteField(csvHeaders, TypologyImportInstrumentumConstants.COL_DESCRIPTION_RELATION_IMITATION, row, isCreate);
-        boolean touchDen = shouldWriteField(csvHeaders, TypologyImportInstrumentumConstants.COL_DESCRIPTION_DENOMINATION, row, isCreate);
-        if (!touchCat && !touchRel && !touchDen) {
-            return;
-        }
-        if (touchCat) {
-            ReferenceOpentheso r = saveReferenceForEntity(entity, getCell(row, TypologyImportInstrumentumConstants.COL_DESCRIPTION_CATEGORIE_FONCTIONNELLE),
-                    ReferenceOpenthesoEnum.CATEGORIE_FONCTIONNELLE.name());
-            entity.setCategorieFonctionnelle(r);
-        }
-        if (touchRel) {
-            ReferenceOpentheso r = saveReferenceForEntity(entity, getCell(row, TypologyImportInstrumentumConstants.COL_DESCRIPTION_RELATION_IMITATION),
-                    TypologyImportInstrumentumConstants.OPENTHESO_CODE_RELATION_IMITATION);
-            entity.setRelationImitation(r != null ? r.getValeur() : null);
-        }
-        if (touchDen) {
-            ReferenceOpentheso r = saveReferenceForEntity(entity, getCell(row, TypologyImportInstrumentumConstants.COL_DESCRIPTION_DENOMINATION),
-                    ReferenceOpenthesoEnum.DENOMINATION.name());
-            entity.setDenominationInstrumentum(r != null ? r.getValeur() : null);
-        }
-    }
-
-    private void applyCaracteristiquePhysiqueInstrumentum(Entity entity, Map<String, String> row, Set<String> csvHeaders, boolean isCreate) {
-        boolean m = shouldWriteField(csvHeaders, TypologyImportInstrumentumConstants.COL_CARACT_PHYS_MATERIAUX, row, isCreate);
-        boolean f = shouldWriteField(csvHeaders, TypologyImportInstrumentumConstants.COL_CARACT_PHYS_FORME, row, isCreate);
-        boolean d = shouldWriteField(csvHeaders, TypologyImportInstrumentumConstants.COL_CARACT_PHYS_DIMENSIONS, row, isCreate);
-        boolean t = shouldWriteField(csvHeaders, TypologyImportInstrumentumConstants.COL_CARACT_PHYS_TECHNIQUE, row, isCreate);
-        boolean fab = shouldWriteField(csvHeaders, TypologyImportConstants.COL_CARACT_PHYS_FABRICATION, row, isCreate);
-        if (!m && !f && !d && !t && !fab) {
-            return;
-        }
-        CaracteristiquePhysique cp = entity.getCaracteristiquePhysique();
-        if (cp == null) {
-            cp = new CaracteristiquePhysique();
-            cp.setEntity(entity);
-            entity.setCaracteristiquePhysique(cp);
-        }
-        if (m) {
-            ReferenceOpentheso r = saveReferenceForEntity(entity, getCell(row, TypologyImportInstrumentumConstants.COL_CARACT_PHYS_MATERIAUX),
-                    ReferenceOpenthesoEnum.MATERIAUX.name());
-            cp.setMateriaux(r);
-        }
-        if (f) {
-            ReferenceOpentheso r = saveReferenceForEntity(entity, getCell(row, TypologyImportInstrumentumConstants.COL_CARACT_PHYS_FORME),
-                    ReferenceOpenthesoEnum.FORME.name());
-            cp.setForme(r);
-        }
-        if (d) {
-            ReferenceOpentheso r = saveReferenceForEntity(entity, getCell(row, TypologyImportInstrumentumConstants.COL_CARACT_PHYS_DIMENSIONS),
-                    ReferenceOpenthesoEnum.DIMENSIONS.name());
-            cp.setDimensions(r);
-        }
-        if (t) {
-            ReferenceOpentheso r = saveReferenceForEntity(entity, getCell(row, TypologyImportInstrumentumConstants.COL_CARACT_PHYS_TECHNIQUE),
-                    ReferenceOpenthesoEnum.TECHNIQUE.name());
-            cp.setTechnique(r);
-        }
-        if (fab) {
-            ReferenceOpentheso r = saveReferenceForEntity(entity, getCell(row, TypologyImportConstants.COL_CARACT_PHYS_FABRICATION),
-                    ReferenceOpenthesoEnum.FABRICATION_FACONNAGE.name());
-            entity.setFabricationFaconnage(r);
-        }
-    }
-
-    private void replaceMonnaieDetails(Entity entity, Map<String, String> row, Set<String> csvHeaders, boolean isCreate) {
-        applyDescriptionMonnaie(entity, row, csvHeaders, isCreate);
-        applyCaracteristiquePhysiqueMonnaie(entity, row, csvHeaders, isCreate);
-        replaceAiresCirculation(entity, row, csvHeaders, isCreate);
-    }
-
-    private void applyDescriptionMonnaie(Entity entity, Map<String, String> row, Set<String> csvHeaders, boolean isCreate) {
-        boolean tDroit = shouldWriteField(csvHeaders, TypologyImportMonnaieConstants.COL_DESCRIPTION_DROIT, row, isCreate);
-        boolean tLegD = shouldWriteField(csvHeaders, TypologyImportMonnaieConstants.COL_DESCRIPTION_LEGENDE_DROIT, row, isCreate);
-        boolean tRev = shouldWriteField(csvHeaders, TypologyImportMonnaieConstants.COL_DESCRIPTION_REVERS, row, isCreate);
-        boolean tLegR = shouldWriteField(csvHeaders, TypologyImportMonnaieConstants.COL_DESCRIPTION_LEGENDE_REVERS, row, isCreate);
-        if (!tDroit && !tLegD && !tRev && !tLegR) {
-            return;
-        }
-        DescriptionMonnaie dm = entity.getDescriptionMonnaie();
-        if (dm == null) {
-            dm = new DescriptionMonnaie();
-            dm.setEntity(entity);
-            entity.setDescriptionMonnaie(dm);
-        }
-        if (tDroit) {
-            dm.setDroit(trimToNull(getCell(row, TypologyImportMonnaieConstants.COL_DESCRIPTION_DROIT)));
-        }
-        if (tLegD) {
-            dm.setLegendeDroit(trimToNull(getCell(row, TypologyImportMonnaieConstants.COL_DESCRIPTION_LEGENDE_DROIT)));
-        }
-        if (tRev) {
-            dm.setRevers(trimToNull(getCell(row, TypologyImportMonnaieConstants.COL_DESCRIPTION_REVERS)));
-        }
-        if (tLegR) {
-            dm.setLegendeRevers(trimToNull(getCell(row, TypologyImportMonnaieConstants.COL_DESCRIPTION_LEGENDE_REVERS)));
-        }
-    }
-
-    private void applyCaracteristiquePhysiqueMonnaie(Entity entity, Map<String, String> row, Set<String> csvHeaders,
-                                                     boolean isCreate) {
-        boolean touchMat = shouldWriteField(csvHeaders, TypologyImportMonnaieConstants.COL_CARACT_PHYS_MATERIAU, row, isCreate);
-        boolean touchDen = shouldWriteField(csvHeaders, TypologyImportMonnaieConstants.COL_CARACT_PHYS_DENOMINATION, row, isCreate);
-        boolean touchMet = shouldWriteField(csvHeaders, TypologyImportConstants.COL_CARACT_PHYS_METROLOGIE, row, isCreate);
-        boolean touchVal = shouldWriteField(csvHeaders, TypologyImportMonnaieConstants.COL_CARACT_PHYS_VALEUR, row, isCreate);
-        boolean touchTec = shouldWriteField(csvHeaders, TypologyImportMonnaieConstants.COL_CARACT_PHYS_TECHNIQUE, row, isCreate);
-        if (!touchMat && !touchDen && !touchMet && !touchVal && !touchTec) {
-            return;
-        }
-        CaracteristiquePhysiqueMonnaie cpm = entity.getCaracteristiquePhysiqueMonnaie();
-        if (cpm == null) {
-            cpm = new CaracteristiquePhysiqueMonnaie();
-            cpm.setEntity(entity);
-            entity.setCaracteristiquePhysiqueMonnaie(cpm);
-        }
-        if (touchMat) {
-            ReferenceOpentheso r = saveReferenceForEntity(entity, getCell(row, TypologyImportMonnaieConstants.COL_CARACT_PHYS_MATERIAU),
-                    ReferenceOpenthesoEnum.MATERIAUX.name());
-            cpm.setMateriaux(r);
-        }
-        if (touchDen) {
-            ReferenceOpentheso r = saveReferenceForEntity(entity, getCell(row, TypologyImportMonnaieConstants.COL_CARACT_PHYS_DENOMINATION),
-                    ReferenceOpenthesoEnum.DENOMINATION.name());
-            cpm.setDenomination(r);
-        }
-        if (touchMet) {
-            ReferenceOpentheso r = saveReferenceForEntity(entity, getCell(row, TypologyImportConstants.COL_CARACT_PHYS_METROLOGIE),
-                    ReferenceOpenthesoEnum.METROLOGIE.name());
-            cpm.setMetrologie(r != null ? r.getValeur() : null);
-        }
-        if (touchVal) {
-            ReferenceOpentheso r = saveReferenceForEntity(entity, getCell(row, TypologyImportMonnaieConstants.COL_CARACT_PHYS_VALEUR),
-                    ReferenceOpenthesoEnum.VALEUR.name());
-            cpm.setValeur(r);
-        }
-        if (touchTec) {
-            ReferenceOpentheso r = saveReferenceForEntity(entity, getCell(row, TypologyImportMonnaieConstants.COL_CARACT_PHYS_TECHNIQUE),
-                    ReferenceOpenthesoEnum.TECHNIQUE.name());
-            cpm.setTechnique(r);
-        }
-    }
-
-    private void applyFrenchPrimaryLabelsDescriptions(Entity entity, String code, Langue langLabel, Langue langDesc,
-                                                      Map<String, String> row, Set<String> csvHeaders, boolean isCreate) {
-        if (isCreate) {
-            String labelFr = trimToNull(getCell(row, TypologyImportConstants.COL_NOM_COMPLET_FR));
-            if (!columnInCsv(csvHeaders, TypologyImportConstants.COL_NOM_COMPLET_FR) || !StringUtils.hasText(labelFr)) {
-                labelFr = code;
-            }
-            replaceLabels(entity, langLabel, labelFr);
-            if (columnInCsv(csvHeaders, TypologyImportConstants.COL_DESCRIPTION_FR)) {
-                replaceDescriptions(entity, langDesc, trimToNull(getCell(row, TypologyImportConstants.COL_DESCRIPTION_FR)));
-            }
-        } else {
-            if (shouldWriteField(csvHeaders, TypologyImportConstants.COL_NOM_COMPLET_FR, row, false)) {
-                replaceLabels(entity, langLabel, trimToNull(getCell(row, TypologyImportConstants.COL_NOM_COMPLET_FR)));
-            }
-            if (shouldWriteField(csvHeaders, TypologyImportConstants.COL_DESCRIPTION_FR, row, false)) {
-                replaceDescriptions(entity, langDesc, trimToNull(getCell(row, TypologyImportConstants.COL_DESCRIPTION_FR)));
-            }
-        }
-    }
-
-    private void replaceLocalizedTexts(Entity entity, Map<String, String> row, Set<String> csvHeaders, boolean isCreate) {
-        Langue langEn = resolveLangCode("en", "fr");
-        if (isCreate || columnInCsv(csvHeaders, TypologyImportConstants.COL_NOM_COMPLET_EN)) {
-            String labelEn = trimToNull(getCell(row, TypologyImportConstants.COL_NOM_COMPLET_EN));
-            if (isCreate || StringUtils.hasText(labelEn)) {
-                if (StringUtils.hasText(labelEn)) {
-                    replaceLabels(entity, langEn, labelEn);
-                }
-            }
-        }
-        if (isCreate || columnInCsv(csvHeaders, TypologyImportConstants.COL_DESCRIPTION_EN)) {
-            String descEn = trimToNull(getCell(row, TypologyImportConstants.COL_DESCRIPTION_EN));
-            if (isCreate || StringUtils.hasText(descEn)) {
-                if (StringUtils.hasText(descEn)) {
-                    replaceDescriptions(entity, langEn, descEn);
-                }
-            }
-        }
-    }
-
-    private void attachAuthor(Entity entity, Utilisateur user) {
-        if (user != null) {
-            entity.setCreateBy(user.getEmail());
-            ArrayList<Utilisateur> a = new ArrayList<>();
-            a.add(user);
-            entity.setAuteurs(a);
-        }
-    }
-
-    private void linkParentChild(Entity parent, Entity child, TypologyImportLookupCache lookupCache) {
-        if (lookupCache.isKnownLinked(parent.getId(), child.getId())) {
-            return;
-        }
-        if (!entityRelationRepository.existsByParentAndChild(parent.getId(), child.getId())) {
-            EntityRelation rel = new EntityRelation();
-            rel.setParent(parent);
-            rel.setChild(child);
-            entityRelationRepository.save(rel);
-        }
-        lookupCache.registerParentChild(parent.getId(), child.getId());
-    }
-
-    private void replaceLabels(Entity entity, Langue lang, String nom) {
-        if (entity.getLabels() == null) {
-            entity.setLabels(new ArrayList<>());
-        }
-        entity.getLabels().removeIf(l -> l.getLangue() != null && Objects.equals(l.getLangue().getCode(), lang.getCode()));
-        if (StringUtils.hasText(nom)) {
-            Label lb = new Label();
-            lb.setEntity(entity);
-            lb.setLangue(lang);
-            lb.setNom(nom.trim());
-            entity.getLabels().add(lb);
-        }
-    }
-
-    private void replaceDescriptions(Entity entity, Langue lang, String text) {
-        if (entity.getDescriptions() == null) {
-            entity.setDescriptions(new ArrayList<>());
-        }
-        entity.getDescriptions().removeIf(d -> d.getLangue() != null && Objects.equals(d.getLangue().getCode(), lang.getCode()));
-        if (StringUtils.hasText(text)) {
-            Description d = new Description();
-            d.setEntity(entity);
-            d.setLangue(lang);
-            d.setValeur(text.trim());
-            entity.getDescriptions().add(d);
-        }
-    }
-
-    private void replaceMetadata(Entity entity, Map<String, String> row, Set<String> csvHeaders, boolean isCreate) {
-        if (shouldWriteField(csvHeaders, TypologyImportConstants.COL_COMMENTAIRE, row, isCreate)) {
-            entity.setMetadataCommentaire(trimToNull(getCell(row, TypologyImportConstants.COL_COMMENTAIRE)));
-        }
-        if (shouldWriteField(csvHeaders, TypologyImportConstants.COL_DATATION_COMMENTAIRE, row, isCreate)) {
-            entity.setCommentaireDatation(trimToNull(getCell(row, TypologyImportConstants.COL_DATATION_COMMENTAIRE)));
-        }
-        if (shouldWriteField(csvHeaders, TypologyImportConstants.COL_DATATION_TPQ, row, isCreate)) {
-            entity.setTpq(parseIntegerCell(getCell(row, TypologyImportConstants.COL_DATATION_TPQ)));
-        }
-        if (shouldWriteField(csvHeaders, TypologyImportConstants.COL_DATATION_TAQ, row, isCreate)) {
-            entity.setTaq(parseIntegerCell(getCell(row, TypologyImportConstants.COL_DATATION_TAQ)));
-        }
-        replaceAppellationsUsuelles(entity, row, csvHeaders, isCreate);
-        if (shouldWriteField(csvHeaders, TypologyImportConstants.COL_REFERENCES_TYPOLOGIE_SCIENTIFIQUE, row, isCreate)) {
-            entity.setTypologieScientifique(trimToNull(getCell(row, TypologyImportConstants.COL_REFERENCES_TYPOLOGIE_SCIENTIFIQUE)));
-        }
-        if (shouldWriteField(csvHeaders, TypologyImportConstants.COL_REFERENCES_REFERENTIEL, row, isCreate)) {
-            entity.setReference(listToSemicolon(getCell(row, TypologyImportConstants.COL_REFERENCES_REFERENTIEL), true));
-        }
-        if (shouldWriteField(csvHeaders, TypologyImportConstants.COL_RELATIONS_ALIGNEMENTS_EXTERNE, row, isCreate)) {
-            entity.setAlignementExterne(trimToNull(getCell(row, TypologyImportConstants.COL_RELATIONS_ALIGNEMENTS_EXTERNE)));
-        }
-        if (shouldWriteField(csvHeaders, TypologyImportConstants.COL_RELATIONS_ALIGNEMENTS_INTERNE, row, isCreate)) {
-            entity.setInterne(trimToNull(getCell(row, TypologyImportConstants.COL_RELATIONS_ALIGNEMENTS_INTERNE)));
-        }
-        if (shouldWriteField(csvHeaders, TypologyImportConstants.COL_ATTESTATIONS_VALEUR, row, isCreate)) {
-            entity.setAttestations(listToSemicolon(getCell(row, TypologyImportConstants.COL_ATTESTATIONS_VALEUR), false));
-        }
-        if (shouldWriteField(csvHeaders, TypologyImportConstants.COL_ATTESTATIONS_SITES_ARCHEOLOGIQUES, row, isCreate)) {
-            entity.setSitesArcheologiques(listToSemicolon(getCell(row, TypologyImportConstants.COL_ATTESTATIONS_SITES_ARCHEOLOGIQUES), false));
-        }
-        if (shouldWriteField(csvHeaders, TypologyImportConstants.COL_PRODUCTION_ATELIERS, row, isCreate)) {
-            entity.setAteliers(listToSemicolon(getCell(row, TypologyImportConstants.COL_PRODUCTION_ATELIERS), false));
-        }
-        if (shouldWriteField(csvHeaders, TypologyImportConstants.COL_ATTESTATIONS_CORPUS_LIE, row, isCreate)) {
-            entity.setCorpusLies(corpusLinksToStorage(getCell(row, TypologyImportConstants.COL_ATTESTATIONS_CORPUS_LIE)));
-        }
-    }
-
-    /**
-     * Corpus liés : liste d'entrées {@code libellé|url} séparées par {@code ||} dans le CSV.
-     * Stockage en base : {@code libellé|url; libellé|url} (séparateur {@code ;}).
-     * Déduplique sur le couple (libellé, url) insensible à la casse.
-     */
-    private String corpusLinksToStorage(String raw) {
-        String t = trimToNull(raw);
-        if (!StringUtils.hasText(t)) {
-            return null;
-        }
-        String normalized = t.replace("##", "||");
-        String[] parts = LIST_SPLIT.split(normalized);
-        ArrayList<String> unique = new ArrayList<>();
-        for (String part : parts) {
-            if (!StringUtils.hasText(part)) continue;
-            String entry = part.trim();
-            if (!StringUtils.hasText(entry)) continue;
-            String[] pair = entry.split("\\|", 2);
-            if (pair.length < 2) {
-                continue;
-            }
-            String label = pair[0] != null ? pair[0].trim() : "";
-            String url = pair[1] != null ? pair[1].trim() : "";
-            if (!StringUtils.hasText(label) || !StringUtils.hasText(url)) {
-                continue;
-            }
-            boolean dup = unique.stream().anyMatch(u -> {
-                String[] up = u.split("\\|", 2);
-                if (up.length < 2) return false;
-                return up[0].trim().equalsIgnoreCase(label) && up[1].trim().equalsIgnoreCase(url);
-            });
-            if (!dup) {
-                unique.add(label.replace("|", " ").replace(";", " ").trim() + "|" + url.replace("|", "%7C").replace(";", "%3B").trim());
-            }
-        }
-        if (unique.isEmpty()) {
-            return null;
-        }
-        return String.join("; ", unique);
-    }
-
-    /**
-     * Champs listes : le CSV utilise {@link TypologyImportConstants#LIST_SEPARATOR} ; la base attend des {@code ;}
-     * (aligné sur l'UI attestations / corpus / etc.).
-     */
-    private String listToSemicolon(String raw, boolean referencesFormat) {
-        if (!StringUtils.hasText(raw)) {
-            return null;
-        }
-        String normalized = raw.replace("##", "||");
-        String[] parts = LIST_SPLIT.split(normalized);
-        ArrayList<String> trimmed = new ArrayList<>();
-        for (String part : parts) {
-            String t = part.trim();
-            if (!StringUtils.hasText(t)) {
-                continue;
-            }
-            if (referencesFormat) {
-                String[] pair = splitPair(t);
-                t = pair[0];
-            } else if (t.contains(":")) {
-                t = String.join(";", splitColonValues(t));
-            }
-            if (StringUtils.hasText(t)) {
-                trimmed.add(t);
-            }
-        }
-        if (trimmed.isEmpty()) {
-            return null;
-        }
-        return String.join(";", trimmed);
-    }
-
-    private static Integer parseIntegerCell(String raw) {
-        String t = trimToNull(raw);
-        if (t == null) {
-            return null;
-        }
-        return Integer.parseInt(t.trim());
-    }
-
-    private void replaceImages(Entity entity, Map<String, String> row, Set<String> csvHeaders, boolean isCreate,
-                               TypologyImportImageUrlCache imageUrlCache) {
-        if (!columnInCsv(csvHeaders, TypologyImportConstants.COL_ILLUSTRATIONS)) {
-            return;
-        }
-        String raw = getCell(row, TypologyImportConstants.COL_ILLUSTRATIONS);
-        if (!isCreate && !StringUtils.hasText(raw)) {
-            return;
-        }
-        if (entity.getImages() == null) {
-            entity.setImages(new ArrayList<>());
-        }
-        entity.getImages().clear();
-        if (!StringUtils.hasText(raw)) {
-            return;
-        }
-        String normalized = raw.replace("##", "||");
-        for (String part : LIST_SPLIT.split(normalized)) {
-            String token = part.trim();
-            String legende = "";
-            String url = token;
-            if (token.contains(":")) {
-                String[] pair = splitPair(token);
-                legende = pair[0];
-                url = pair[1];
-            }
-            if (!StringUtils.hasText(url)) {
-                continue;
-            }
-            if (!imageUrlCache.isValidForImport(url)) {
-                continue;
-            }
-            Image img = new Image();
-            img.setEntity(entity);
-            img.setUrl(url);
-            img.setLegende(legende != null ? legende : "");
-            entity.getImages().add(img);
-        }
-    }
-
-    private void replaceOpenTheso(Entity entity, Map<String, String> row, Set<String> csvHeaders, boolean isCreate) {
-        if (columnInCsv(csvHeaders, TypologyImportConstants.COL_DATATION_PERIODE)) {
-            if (isCreate || StringUtils.hasText(getCell(row, TypologyImportConstants.COL_DATATION_PERIODE))) {
-                String[] periode = parseLabelUrl(getCell(row, TypologyImportConstants.COL_DATATION_PERIODE));
-                applySlot(entity,
-                        periode[1],
-                        periode[0],
-                        ReferenceOpenthesoEnum.PERIODE,
-                        entity::getPeriode,
-                        entity::setPeriode);
-            }
-        } else if (isCreate) {
-            String[] periode = parseLabelUrl(getCell(row, TypologyImportConstants.COL_DATATION_PERIODE));
-            applySlot(entity,
-                    periode[1],
-                    periode[0],
-                    ReferenceOpenthesoEnum.PERIODE,
-                    entity::getPeriode,
-                    entity::setPeriode);
-        }
-
-        replaceProductions(entity, row, csvHeaders, isCreate);
-
-        if (isCreate) {
-            applySlot(entity, null, null, ReferenceOpenthesoEnum.CATEGORIE_FONCTIONNELLE, entity::getCategorieFonctionnelle, entity::setCategorieFonctionnelle);
-        }
-    }
-
-    private void replaceCeramiqueDetails(Entity entity, Map<String, String> row, Set<String> csvHeaders, boolean isCreate) {
-        applyDescriptionDetail(entity, row, csvHeaders, isCreate);
-        applyCaracteristiquePhysique(entity, row, csvHeaders, isCreate);
-        applyDescriptionPate(entity, row, csvHeaders, isCreate);
-        replaceAiresCirculation(entity, row, csvHeaders, isCreate);
-        replaceFonctionsUsage(entity, row, csvHeaders, isCreate);
-    }
-
-    private void applyDescriptionDetail(Entity entity, Map<String, String> row, Set<String> csvHeaders, boolean isCreate) {
-        boolean touchDecors = shouldWriteField(csvHeaders, TypologyImportCeramiqueConstants.COL_DESCRIPTION_DECORS, row, isCreate);
-        boolean touchMarques = shouldWriteField(csvHeaders, TypologyImportCeramiqueConstants.COL_DESCRIPTION_MARQUES, row, isCreate);
-        if (!touchDecors && !touchMarques) {
-            return;
-        }
-        DescriptionDetail dd = entity.getDescriptionDetail();
-        if (dd == null) {
-            dd = new DescriptionDetail();
-            dd.setEntity(entity);
-            entity.setDescriptionDetail(dd);
-        }
-        if (touchDecors) {
-            dd.setDecors(trimToNull(getCell(row, TypologyImportCeramiqueConstants.COL_DESCRIPTION_DECORS)));
-        }
-        if (touchMarques) {
-            dd.setMarques(listToSemicolon(getCell(row, TypologyImportCeramiqueConstants.COL_DESCRIPTION_MARQUES), false));
-        }
-    }
-
-    private void applyCaracteristiquePhysique(Entity entity, Map<String, String> row, Set<String> csvHeaders, boolean isCreate) {
-        boolean touchForme = shouldWriteField(csvHeaders, TypologyImportCeramiqueConstants.COL_DESCRIPTION_FORM, row, isCreate);
-        boolean touchMetro = shouldWriteField(csvHeaders, TypologyImportConstants.COL_CARACT_PHYS_METROLOGIE, row, isCreate);
-        boolean touchFab = shouldWriteField(csvHeaders, TypologyImportConstants.COL_CARACT_PHYS_FABRICATION, row, isCreate);
-        if (!touchForme && !touchMetro && !touchFab) {
-            return;
-        }
-        CaracteristiquePhysique cp = entity.getCaracteristiquePhysique();
-        if (cp == null) {
-            cp = new CaracteristiquePhysique();
-            cp.setEntity(entity);
-            entity.setCaracteristiquePhysique(cp);
-        }
-        if (touchForme) {
-            cp.setForme(saveReferenceForEntity(entity, getCell(row, TypologyImportCeramiqueConstants.COL_DESCRIPTION_FORM), "FORME"));
-        }
-        if (touchMetro) {
-            cp.setMetrologie(saveReferenceForEntity(entity, getCell(row, TypologyImportConstants.COL_CARACT_PHYS_METROLOGIE), "METROLOGIE"));
-        }
-        if (touchFab) {
-            entity.setFabricationFaconnage(saveReferenceForEntity(entity, getCell(row, TypologyImportConstants.COL_CARACT_PHYS_FABRICATION),
-                    ReferenceOpenthesoEnum.FABRICATION_FACONNAGE.name()));
-        }
-    }
-
-    private void applyDescriptionPate(Entity entity, Map<String, String> row, Set<String> csvHeaders, boolean isCreate) {
-        boolean touchDesc = shouldWriteField(csvHeaders, TypologyImportCeramiqueConstants.COL_CARACT_PHYS_DESCRIPTION_PATE, row, isCreate);
-        boolean touchCouleur = shouldWriteField(csvHeaders, TypologyImportCeramiqueConstants.COL_CARACT_PHYS_COULEUR_PATE, row, isCreate);
-        boolean touchNature = shouldWriteField(csvHeaders, TypologyImportCeramiqueConstants.COL_CARACT_PHYS_NATURE_PATE, row, isCreate);
-        boolean touchIncl = shouldWriteField(csvHeaders, TypologyImportCeramiqueConstants.COL_CARACT_PHYS_INCLUSION, row, isCreate);
-        boolean touchCuisson = shouldWriteField(csvHeaders, TypologyImportCeramiqueConstants.COL_CARACT_PHYS_CUISSON, row, isCreate);
-        if (!touchDesc && !touchCouleur && !touchNature && !touchIncl && !touchCuisson) {
-            return;
-        }
-        DescriptionPate dp = entity.getDescriptionPate();
-        if (dp == null) {
-            dp = new DescriptionPate();
-            dp.setEntity(entity);
-            entity.setDescriptionPate(dp);
-        }
-        if (touchDesc) {
-            dp.setDescription(trimToNull(getCell(row, TypologyImportCeramiqueConstants.COL_CARACT_PHYS_DESCRIPTION_PATE)));
-        }
-        if (touchCouleur) {
-            entity.setCouleurPate(saveReferenceForEntity(entity, getCell(row, TypologyImportCeramiqueConstants.COL_CARACT_PHYS_COULEUR_PATE),
-                    ReferenceOpenthesoEnum.COULEUR_PATE.name()));
-        }
-        if (touchNature) {
-            entity.setNaturePate(saveReferenceForEntity(entity, getCell(row, TypologyImportCeramiqueConstants.COL_CARACT_PHYS_NATURE_PATE),
-                    ReferenceOpenthesoEnum.NATURE_PATE.name()));
-        }
-        if (touchIncl) {
-            entity.setInclusionPate(saveReferenceForEntity(entity, getCell(row, TypologyImportCeramiqueConstants.COL_CARACT_PHYS_INCLUSION),
-                    ReferenceOpenthesoEnum.INCLUSIONS.name()));
-        }
-        if (touchCuisson) {
-            entity.setCuissonPostCuissonRef(saveReferenceForEntity(entity, getCell(row, TypologyImportCeramiqueConstants.COL_CARACT_PHYS_CUISSON),
-                    ReferenceOpenthesoEnum.CUISSON_POST_CUISSON.name()));
-        }
-    }
-
-    private void replaceAppellationsUsuelles(Entity entity, Map<String, String> row, Set<String> csvHeaders, boolean isCreate) {
-        if (!columnInCsv(csvHeaders, TypologyImportConstants.COL_APPELLATION_USUELLE)) {
-            return;
-        }
-        String raw = trimToNull(getCell(row, TypologyImportConstants.COL_APPELLATION_USUELLE));
-        if (!isCreate && raw == null) {
-            return;
-        }
-        if (entity.getAppellationsUsuelles() == null) {
-            entity.setAppellationsUsuelles(new ArrayList<>());
-        }
-        entity.getAppellationsUsuelles().clear();
-        if (raw == null) {
-            return;
-        }
-        String normalized = raw.replace("##", "||");
-        for (String token : LIST_SPLIT.split(normalized)) {
-            String t = token.trim();
-            if (!StringUtils.hasText(t)) {
-                continue;
-            }
-            String[] pair = splitPair(t);
-            String valeur;
-            String urlToken = StringUtils.hasText(pair[1]) ? pair[1].trim() : null;
-            if (StringUtils.hasText(urlToken)) {
-                valeur = limitVarcharColumn(firstNonBlank(pair[0], pair[1]));
-            } else if (StringUtils.hasText(pair[0])) {
-                valeur = limitVarcharColumn(pair[0].trim());
-                urlToken = null;
-            } else {
-                continue;
-            }
-            ReferenceOpentheso ref = ReferenceOpentheso.builder()
-                    .code(ReferenceOpenthesoEnum.APPELLATION_USUELLE.name())
-                    .valeur(valeur)
-                    .url(urlToken != null ? limitVarcharColumn(urlToken) : null)
-                    .entity(entity)
-                    .build();
-            entity.getAppellationsUsuelles().add(referenceOpenthesoRepository.save(ref));
-        }
-    }
-
-    private void replaceAiresCirculation(Entity entity, Map<String, String> row, Set<String> csvHeaders, boolean isCreate) {
-        if (!columnInCsv(csvHeaders, TypologyImportConstants.COL_PRODUCTION_AIRE_CIRCULATION)) {
-            return;
-        }
-        String raw = trimToNull(getCell(row, TypologyImportConstants.COL_PRODUCTION_AIRE_CIRCULATION));
-        if (!isCreate && raw == null) {
-            return;
-        }
-        if (entity.getAiresCirculation() == null) {
-            entity.setAiresCirculation(new ArrayList<>());
-        }
-        entity.getAiresCirculation().clear();
-        if (raw == null) {
-            return;
-        }
-        String normalized = raw.replace("##", "||");
-        for (String token : LIST_SPLIT.split(normalized)) {
-            String t = token.trim();
-            if (!StringUtils.hasText(t)) {
-                continue;
-            }
-            String[] pair = splitPair(t);
-            String valeur = limitVarcharColumn(firstNonBlank(pair[0], pair[1]));
-            if (!StringUtils.hasText(valeur)) {
-                continue;
-            }
-            ReferenceOpentheso ref = ReferenceOpentheso.builder()
-                    .code("AIRE_CIRCULATION")
-                    .valeur(valeur)
-                    .url(StringUtils.hasText(pair[1]) ? limitVarcharColumn(pair[1]) : null)
-                    .entity(entity)
-                    .build();
-            entity.getAiresCirculation().add(referenceOpenthesoRepository.save(ref));
-        }
-    }
-
-    private void replaceProductions(Entity entity, Map<String, String> row, Set<String> csvHeaders, boolean isCreate) {
-        if (!columnInCsv(csvHeaders, TypologyImportConstants.COL_PRODUCTION_VALUE)) {
-            return;
-        }
-        String raw = trimToNull(getCell(row, TypologyImportConstants.COL_PRODUCTION_VALUE));
-        if (!isCreate && raw == null) {
-            return;
-        }
-        if (entity.getProductions() == null) {
-            entity.setProductions(new ArrayList<>());
-        }
-        entity.getProductions().clear();
-        if (raw == null) {
-            return;
-        }
-        String normalized = raw.replace("##", "||");
-        for (String token : LIST_SPLIT.split(normalized)) {
-            String t = token.trim();
-            if (!StringUtils.hasText(t)) {
-                continue;
-            }
-            String[] pair = splitPair(t);
-            String valeur = limitVarcharColumn(firstNonBlank(pair[0], pair[1]));
-            if (!StringUtils.hasText(valeur)) {
-                continue;
-            }
-            ReferenceOpentheso ref = ReferenceOpentheso.builder()
-                    .code(ReferenceOpenthesoEnum.PRODUCTION.name())
-                    .valeur(valeur)
-                    .url(StringUtils.hasText(pair[1]) ? limitVarcharColumn(pair[1]) : null)
-                    .entity(entity)
-                    .build();
-            entity.getProductions().add(referenceOpenthesoRepository.save(ref));
-        }
-    }
-
-    private void replaceFonctionsUsage(Entity entity, Map<String, String> row, Set<String> csvHeaders, boolean isCreate) {
-        if (!columnInCsv(csvHeaders, TypologyImportCeramiqueConstants.COL_DESCRIPTION_FONCTION)) {
-            return;
-        }
-        String raw = trimToNull(getCell(row, TypologyImportCeramiqueConstants.COL_DESCRIPTION_FONCTION));
-        if (!isCreate && raw == null) {
-            return;
-        }
-        if (entity.getFonctionsUsage() == null) {
-            entity.setFonctionsUsage(new ArrayList<>());
-        }
-        entity.getFonctionsUsage().clear();
-        if (raw == null) {
-            return;
-        }
-        String normalized = raw.replace("##", "||");
-        for (String token : LIST_SPLIT.split(normalized)) {
-            String t = token.trim();
-            if (!StringUtils.hasText(t)) {
-                continue;
-            }
-            String[] pair = splitPair(t);
-            String valeur = limitVarcharColumn(firstNonBlank(pair[0], pair[1]));
-            if (!StringUtils.hasText(valeur)) {
-                continue;
-            }
-            ReferenceOpentheso ref = ReferenceOpentheso.builder()
-                    .code(ReferenceOpenthesoEnum.FONCTION_USAGE.name())
-                    .valeur(valeur)
-                    .url(StringUtils.hasText(pair[1]) ? limitVarcharColumn(pair[1]) : null)
-                    .entity(entity)
-                    .build();
-            entity.getFonctionsUsage().add(referenceOpenthesoRepository.save(ref));
-        }
-    }
-
-    private void replaceAuteursScientifiques(Entity entity, Map<String, String> row, Set<String> csvHeaders,
-                                             TypologyImportAuthorCache authorCache) {
-        if (!columnInCsvScientificAuthors(csvHeaders)) {
-            return;
-        }
-        String raw = trimToNull(getAuthorImportRaw(row));
-        if (raw == null) {
-            return;
-        }
-        if (entity.getAuteursScientifiques() == null) {
-            entity.setAuteursScientifiques(new ArrayList<>());
-        }
-        entity.getAuteursScientifiques().clear();
-        String normalized = raw.replace("##", "||");
-        for (String token : LIST_SPLIT.split(normalized)) {
-            Optional<ParsedScientificAuthor> parsed = parseScientificAuthorToken(token);
-            if (parsed.isEmpty()) {
-                continue;
-            }
-            ParsedScientificAuthor pn = parsed.get();
-            AuteurScientifique author = authorCache.resolve(pn.nom(), pn.prenom());
-            entity.getAuteursScientifiques().add(author);
-        }
-    }
-
-    private boolean columnInCsvScientificAuthors(Set<String> csvHeaders) {
-        return columnInCsv(csvHeaders, TypologyImportConstants.COL_AUTEUR_SCIENTIFIQUE)
-                || columnInCsv(csvHeaders, TypologyImportConstants.COL_AUTEURS_SCIENTIFIQUES);
-    }
-
-    private static String getAuthorImportRaw(Map<String, String> row) {
-        return getCell(row, TypologyImportConstants.COL_AUTEUR_SCIENTIFIQUE, TypologyImportConstants.COL_AUTEURS_SCIENTIFIQUES);
-    }
-
-    /**
-     * Formats acceptés par segment : {@code {Prénom, Nom}} (recommandé), {@code Prénom, Nom},
-     * ou ancien {@code Nom:Prénom}.
-     */
-    private static Optional<ParsedScientificAuthor> parseScientificAuthorToken(String token) {
-        String t = token.trim();
-        if (!StringUtils.hasText(t)) {
-            return Optional.empty();
-        }
-        if (t.startsWith("{") && t.endsWith("}")) {
-            t = t.substring(1, t.length() - 1).trim();
-        }
-        int comma = t.indexOf(',');
-        if (comma > 0 && comma < t.length() - 1) {
-            String prenom = t.substring(0, comma).trim();
-            String nom = t.substring(comma + 1).trim();
-            if (StringUtils.hasText(prenom) && StringUtils.hasText(nom)) {
-                return Optional.of(new ParsedScientificAuthor(prenom, nom));
-            }
-        }
-        if (!t.contains(",") && t.contains(":")) {
-            String[] pair = splitPair(t);
-            String left = trimToNull(pair[0]);
-            String right = trimToNull(pair[1]);
-            if (left != null && right != null) {
-                return Optional.of(new ParsedScientificAuthor(right, left));
-            }
-        }
-        return Optional.empty();
-    }
-
     private static void previewScientificAuthors(Map<String, String> row, List<String> warnings) {
-        String raw = trimToNull(getAuthorImportRaw(row));
+        String raw = trimToNull(TypologyImportRowFieldHelper.getAuthorImportRaw(row));
         if (!StringUtils.hasText(raw)) {
             return;
         }
@@ -1510,112 +893,12 @@ public class TypologyImportService {
             if (!StringUtils.hasText(token)) {
                 continue;
             }
-            if (parseScientificAuthorToken(token).isEmpty()) {
+            if (TypologyImportRowFieldHelper.parseScientificAuthorToken(token).isEmpty()) {
                 String shortTok = token.length() > 100 ? token.substring(0, 100) + "…" : token;
                 warnings.add("auteur_scientifique : segment non reconnu (attendu {Prénom, Nom}, Prénom, Nom ou ancien Nom:Prénom) : "
                         + shortTok);
             }
         }
-    }
-
-    private record ParsedScientificAuthor(String prenom, String nom) {
-    }
-
-    private ReferenceOpentheso saveReferenceForEntity(Entity entity, String labelUrlValue, String code) {
-        String raw = trimToNull(labelUrlValue);
-        if (raw == null) {
-            return null;
-        }
-        String[] pair = parseLabelUrl(raw);
-        String valeur = limitVarcharColumn(firstNonBlank(pair[0], pair[1]));
-        if (!StringUtils.hasText(valeur)) {
-            return null;
-        }
-        ReferenceOpentheso ref = ReferenceOpentheso.builder()
-                .code(code)
-                .valeur(valeur)
-                .url(StringUtils.hasText(pair[1]) ? limitVarcharColumn(pair[1]) : null)
-                .entity(entity)
-                .build();
-        return referenceOpenthesoRepository.save(ref);
-    }
-
-    private void applySlot(Entity entity, String url, String libelle, ReferenceOpenthesoEnum slot,
-                           java.util.function.Supplier<ReferenceOpentheso> getter,
-                           java.util.function.Consumer<ReferenceOpentheso> setter) {
-        ReferenceOpentheso current = getter.get();
-        boolean hasUrl = StringUtils.hasText(url);
-        boolean hasLabel = StringUtils.hasText(libelle);
-        if (!hasUrl && !hasLabel) {
-            if (current != null && current.getEntity() != null
-                    && Objects.equals(current.getEntity().getId(), entity.getId())) {
-                setter.accept(null);
-                entityRepository.save(entity);
-                referenceOpenthesoRepository.deleteById(current.getId());
-            } else if (current != null) {
-                setter.accept(null);
-                entityRepository.save(entity);
-            }
-            return;
-        }
-        if (current != null && current.getEntity() != null
-                && Objects.equals(current.getEntity().getId(), entity.getId())) {
-            setter.accept(null);
-            entityRepository.save(entity);
-            referenceOpenthesoRepository.deleteById(current.getId());
-        } else if (current != null) {
-            setter.accept(null);
-            entityRepository.save(entity);
-        }
-        String valeur = hasLabel ? libelle.trim() : url.trim();
-        String cleanedUrl = hasUrl ? url.trim() : null;
-        ReferenceOpentheso ref = ReferenceOpentheso.builder()
-                .code(slot.name())
-                .valeur(limitVarcharColumn(valeur))
-                .url(cleanedUrl != null
-                        ? limitVarcharColumn(cleanedUrl)
-                        : null)
-                .entity(entity)
-                .build();
-        ReferenceOpentheso saved = referenceOpenthesoRepository.save(ref);
-        setter.accept(saved);
-    }
-
-    /**
-     * Charge l'entité et initialise les collections modifiables (évite fetch multi-bags).
-     */
-    private Entity loadEntityForImport(Long id, TypologyImportLookupCache lookupCache) {
-        Optional<Entity> cached = lookupCache.findEntity(id);
-        Entity e = cached.orElseGet(() -> entityRepository.findById(id).orElseThrow());
-        if (e.getLabels() != null) {
-            e.getLabels().size();
-        }
-        if (e.getDescriptions() != null) {
-            e.getDescriptions().size();
-        }
-        if (e.getImages() != null) {
-            e.getImages().size();
-        }
-        if (e.getDescriptionDetail() != null) {
-            e.getDescriptionDetail().getId();
-        }
-        if (e.getCaracteristiquePhysique() != null) {
-            e.getCaracteristiquePhysique().getId();
-        }
-        if (e.getDescriptionMonnaie() != null) {
-            e.getDescriptionMonnaie().getId();
-        }
-        if (e.getCaracteristiquePhysiqueMonnaie() != null) {
-            e.getCaracteristiquePhysiqueMonnaie().getId();
-        }
-        if (e.getAuteursScientifiques() != null) {
-            e.getAuteursScientifiques().size();
-        }
-        if (e.getAppellationsUsuelles() != null) {
-            e.getAppellationsUsuelles().size();
-        }
-        lookupCache.registerLoadedEntity(e);
-        return e;
     }
 
     private Langue resolveLangCode(String code, String fallbackCode) {
@@ -1627,25 +910,6 @@ public class TypologyImportService {
             throw new IllegalStateException("Aucune langue « " + fallbackCode + " » en base ; impossible de poursuivre l'import.");
         }
         return l;
-    }
-
-    private static void previewImages(Map<String, String> row, List<String> warnings,
-                                      TypologyImportImageUrlCache imageUrlCache) {
-        String raw = getCell(row, TypologyImportConstants.COL_ILLUSTRATIONS);
-        if (!StringUtils.hasText(raw)) {
-            return;
-        }
-        String normalized = raw.replace("##", "||");
-        for (String part : LIST_SPLIT.split(normalized)) {
-            String token = part.trim();
-            String url = token.contains(":") ? splitPair(token)[1] : token;
-            if (!StringUtils.hasText(url)) {
-                continue;
-            }
-            if (!imageUrlCache.validateWithNetwork(url)) {
-                warnings.add("Image ignorée (URL invalide ou inaccessible) : " + url);
-            }
-        }
     }
 
     private static void previewOpenThesoCeramique(Map<String, String> row, List<String> errors) {
@@ -1996,18 +1260,6 @@ public class TypologyImportService {
         String left = v.substring(0, idx).trim();
         String right = v.substring(idx + 1).trim();
         return new String[]{left, right};
-    }
-
-    private static String[] splitColonValues(String raw) {
-        String[] vals = raw.split(":");
-        ArrayList<String> cleaned = new ArrayList<>();
-        for (String v : vals) {
-            String t = v.trim();
-            if (StringUtils.hasText(t)) {
-                cleaned.add(t);
-            }
-        }
-        return cleaned.toArray(new String[0]);
     }
 
     private static String firstNonBlank(String first, String second) {

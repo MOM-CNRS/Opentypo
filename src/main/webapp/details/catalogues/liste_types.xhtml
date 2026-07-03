@@ -75,7 +75,7 @@
             <h:panelGroup id="categoriesContent">
                 <div class="reference-categories-grid">
                     <ui:repeat value="#{applicationBean.paginatedTypes}" var="type" varStatus="status">
-                        <p:commandLink action="#{applicationBean.showType(type)}"
+                        <p:commandLink action="#{applicationBean.showTypeById(type.id)}"
                                        styleClass="type-catalog-card"
                                        process="@this"
                                        update=":contentPanels :leftTreePanel"

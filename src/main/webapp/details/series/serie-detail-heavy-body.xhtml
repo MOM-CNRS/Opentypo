@@ -1,0 +1,36 @@
+<ui:composition xmlns="http://www.w3.org/1999/xhtml"
+                xmlns:h="http://xmlns.jcp.org/jsf/html"
+                xmlns:ui="http://xmlns.jcp.org/jsf/facelets"
+                xmlns:p="http://primefaces.org/ui">
+                        <ui:fragment rendered="#{applicationBean.showDatationBlock()}">
+                            <ui:include src="../type/datation.xhtml"/>
+                        </ui:fragment>
+                        <ui:include src="../communs/production.xhtml"/>
+
+                        <ui:include src="../type/attestations.xhtml"/>
+
+                        <h:panelGroup rendered="#{applicationBean.isCashTypo() and applicationBean.showDescriptionMonnaieBlock()}">
+                            <ui:include src="../communs/description_monnaie.xhtml"/>
+                        </h:panelGroup>
+                        <h:panelGroup rendered="#{applicationBean.isCashTypo() and applicationBean.showCaracteristiquesPhysiqueMonnaieBlock()}">
+                            <ui:include src="../communs/caracteristiques_physique_monnaie.xhtml"/>
+                        </h:panelGroup>
+
+                        <h:panelGroup rendered="#{applicationBean.isCeramiqueTypo() and applicationBean.showDescriptionBlock()}">
+                            <ui:include src="../communs/description_ceramrique.xhtml"/>
+                        </h:panelGroup>
+                        <h:panelGroup rendered="#{applicationBean.isCeramiqueTypo() and applicationBean.showCaracteristiquesPhysiqueBlock()}">
+                            <ui:include src="../communs/caracteristiques_physique.xhtml"/>
+                        </h:panelGroup>
+
+                        <h:panelGroup rendered="#{applicationBean.isInstrumentumTypo() and applicationBean.showDescriptionBlock()}">
+                            <ui:include src="../communs/description_instrumentum.xhtml"/>
+                        </h:panelGroup>
+                        <h:panelGroup rendered="#{applicationBean.isInstrumentumTypo() and applicationBean.showCaracteristiquesPhysiqueInstrumentumBlock()}">
+                            <ui:include src="../communs/caracteristiques_physique_instrumentum.xhtml"/>
+                        </h:panelGroup>
+
+                        <ui:include src="../communs/commentaire.xhtml"/>
+
+                        <ui:include src="../communs/bibliographie.xhtml"/>
+</ui:composition>

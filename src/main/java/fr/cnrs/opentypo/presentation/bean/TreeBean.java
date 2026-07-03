@@ -226,21 +226,8 @@ public class TreeBean implements Serializable {
             case EntityConstants.ENTITY_TYPE_COLLECTION:
                 collectionBeanProvider.get().showCollectionDetail(appBean, entity);
                 break;
-            case EntityConstants.ENTITY_TYPE_REFERENCE:
-                appBean.showReferenceDetail(entity);
-                break;
-            case EntityConstants.ENTITY_TYPE_CATEGORY:
-                appBean.showCategoryDetail(entity);
-                break;
-            case EntityConstants.ENTITY_TYPE_GROUP:
-                appBean.showGroupe(entity);
-                break;
-            case EntityConstants.ENTITY_TYPE_SERIES:
-                appBean.showSerie(entity);
-                break;
-            case EntityConstants.ENTITY_TYPE_TYPE:
-                appBean.showType(entity);
-                break;
+            default:
+                appBean.navigateToCatalogEntity(entity);
         }
     }
 
@@ -443,10 +430,19 @@ public class TreeBean implements Serializable {
     }
 
     private List<Entity> resolveChildEntitiesForTree(Entity parentEntity) {
-        if (parentEntity == null || parentEntity.getEntityType() == null) {
+        if (parentEntity == null) {
             return referenceService.loadChildOfEntity(parentEntity);
         }
         ApplicationBean appBean = getApplicationBean();
+        if (appBean != null && parentEntity.getId() != null) {
+            List<Entity> cached = appBean.getChildrenForParent(parentEntity.getId());
+            if (cached != null && !cached.isEmpty()) {
+                return cached;
+            }
+        }
+        if (parentEntity.getEntityType() == null) {
+            return referenceService.loadChildOfEntity(parentEntity);
+        }
         if (appBean == null
                 || appBean.getSelectedEntity() == null
                 || parentEntity.getId() == null

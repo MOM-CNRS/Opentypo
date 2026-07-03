@@ -60,6 +60,12 @@ public class Entity implements Serializable {
     @Column(name = "display_order")
     private Integer displayOrder;
 
+    /**
+     * Ordre parent-enfant ({@code entity_relation.display_order}), hydraté depuis les cartes catalogue SQL.
+     */
+    @jakarta.persistence.Transient
+    private Integer relationOrder;
+
     // Relation OneToOne avec EntityMetadata (mappedBy côté EntityMetadata)
     // Exclure les getters/setters automatiques car on utilise des méthodes personnalisées
     @OneToOne(mappedBy = "entity", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)

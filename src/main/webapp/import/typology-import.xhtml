@@ -10,8 +10,35 @@
 
         <h:outputStylesheet library="css" name="pages/import/typology-import.css"/>
         <h:outputScript target="body">
+            function typologyImportOverlayEl() {
+                return document.querySelector('[id$="importProgressOverlay"]');
+            }
+            function typologyImportShowBlock() {
+                try {
+                    var overlay = typologyImportOverlayEl();
+                    if (overlay) {
+                        overlay.classList.add('typology-import-overlay--shown');
+                    }
+                } catch (e) {
+                    console.warn('typologyImportShowBlock', e);
+                }
+            }
+            function typologyImportHideBlock() {
+                try {
+                    var overlay = typologyImportOverlayEl();
+                    if (overlay) {
+                        overlay.classList.remove('typology-import-overlay--shown');
+                    }
+                } catch (e) {
+                    /* ignore */
+                }
+            }
             function typologyImportStartPoll() {
                 try {
+                    typologyImportShowBlock();
+                    if (typeof typologyImportPollNow === 'function') {
+                        typologyImportPollNow();
+                    }
                     if (typeof PF === 'function') {
                         var poll = PF('typologyImportPoll');
                         if (poll) {
@@ -24,18 +51,25 @@
             }
             function typologyImportStopPoll() {
                 try {
+                    typologyImportHideBlock();
                     if (typeof PF === 'function') {
                         var poll = PF('typologyImportPoll');
                         if (poll) {
                             poll.stop();
                         }
-                        var block = PF('typologyImportBlock');
-                        if (block) {
-                            block.hide();
-                        }
                     }
                 } catch (e) {
                     /* ignore */
+                }
+            }
+            function typologyImportOnPollComplete(args) {
+                if (args &amp;&amp; args.importDone) {
+                    typologyImportStopPoll();
+                    return;
+                }
+                var overlay = typologyImportOverlayEl();
+                if (overlay &amp;&amp; !overlay.classList.contains('typology-import-overlay--shown')) {
+                    typologyImportHideBlock();
                 }
             }
         </h:outputScript>
@@ -138,9 +172,9 @@
                                          icon="pi pi-search"
                                          actionListener="#{typologyImportBean.runAnalyze}"
                                          process="@form"
-                                         update=":importForm :growl"
+                                         update=":importForm :growl :importProgressOverlay"
                                          disabled="#{typologyImportBean.parsedCsv == null}"
-                                         onclick="PF('typologyImportBlock').show()"
+                                         onclick="typologyImportShowBlock()"
                                          styleClass="typology-import-btn-primary"/>
                     </div>
                 </h:panelGroup>
@@ -228,8 +262,9 @@
                                          icon="pi pi-check"
                                          actionListener="#{typologyImportBean.runConfirmImport}"
                                          process="@form"
-                                         update=":importForm :importScreenStatusPanel :centerContent :importProgressPanel"
-                                         onclick="PF('typologyImportBlock').show()"
+                                         update=":importForm :importScreenStatusPanel :importProgressOverlay"
+                                         onclick="typologyImportShowBlock()"
+                                         oncomplete="typologyImportStartPoll()"
                                          rendered="#{typologyImportBean.analysis != null and typologyImportBean.analysis.successful()}"
                                          styleClass="typology-import-btn-primary"/>
                     </div>
@@ -237,10 +272,17 @@
             </h:form>
 
             <h:form id="typologyImportPollForm" rendered="#{typologyImportBean.canUseImport()}">
-                <p:poll interval="300"
+                <p:remoteCommand name="typologyImportPollNow"
+                                 actionListener="#{typologyImportBean.pollImportProgress}"
+                                 process="@this"
+                                 update=":importProgressOverlay :importForm :importScreenStatusPanel"
+                                 oncomplete="typologyImportOnPollComplete(args)"/>
+                <p:poll interval="500"
+                        intervalType="millisecond"
                         listener="#{typologyImportBean.pollImportProgress}"
                         process="@this"
-                        update=":importProgressPanel :importForm :importScreenStatusPanel"
+                        update=":importProgressOverlay :importForm :importScreenStatusPanel"
+                        oncomplete="typologyImportOnPollComplete(args)"
                         autoStart="false"
                         widgetVar="typologyImportPoll"
                         ignoreAutoUpdate="true"/>
@@ -258,9 +300,12 @@
             </div>
         </h:panelGroup>
 
-        <p:blockUI block="typologyImportScope" widgetVar="typologyImportBlock"
-                   styleClass="typology-import-blockui">
-            <h:panelGroup id="importProgressPanel" layout="block" styleClass="typology-import-blocking" role="status" aria-live="polite">
+        <h:panelGroup id="importProgressOverlay" layout="block"
+                      styleClass="typology-import-overlay#{typologyImportBean.importProgressOverlayVisible ? ' typology-import-overlay--shown' : ''}">
+            <div class="typology-import-overlay__backdrop" aria-hidden="true"/>
+            <h:panelGroup id="importProgressPanel" layout="block"
+                          styleClass="typology-import-blocking"
+                          role="status" aria-live="polite">
                 <h:panelGroup layout="block"
                               styleClass="typology-import-progress-ring"
                               rendered="#{typologyImportBean.importProgressShowPercent}"
@@ -278,6 +323,6 @@
                                   rendered="#{empty typologyImportBean.importProgressDetailLabel}"/>
                 </p>
             </h:panelGroup>
-        </p:blockUI>
+        </h:panelGroup>
     </ui:define>
 </ui:composition>

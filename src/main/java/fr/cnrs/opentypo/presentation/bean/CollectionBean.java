@@ -227,26 +227,17 @@ public class CollectionBean implements Serializable {
      * Affiche les détails d'une collection spécifique
      */
     public void showCollectionDetail(ApplicationBean applicationBean, Entity collection) {
+        if (collection == null) {
+            return;
+        }
+        applicationBean.navigateToCatalogEntity(collection);
 
-        // Recharger la collection depuis la base de données pour avoir toutes les données à jour
-        Entity refreshedCollection = entityRepository.findById(collection.getId()).orElse(collection);
-        applicationBean.setSelectedEntity(refreshedCollection);
-        applicationBean.setSelectedEntityLabel(applicationBean.getSelectedEntityLabel());
-
-        applicationBean.refreshCollectionReferencesList();
-
-        if (refreshedCollection.getCode() != null) {
-            // Utiliser le format "COL:" + code pour correspondre au format attendu par hierarchicalCollectionItems
+        Entity refreshedCollection = applicationBean.getSelectedEntity();
+        if (refreshedCollection != null && refreshedCollection.getCode() != null) {
             searchBean.setCollectionSelected("COL:" + refreshedCollection.getCode());
         }
 
-        // Mettre à jour le breadcrumb à partir de selectedEntity
-        applicationBean.setBreadCrumbElements(applicationBean.buildBreadcrumbFromSelectedEntity());
-
-        // Initialiser l'arbre avec les référentiels de la collection
         treeBean.initializeTreeWithCollection();
-
-        applicationBean.showCollectionDetail();
     }
 
     /**

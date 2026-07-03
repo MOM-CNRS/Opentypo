@@ -2,7 +2,6 @@ package fr.cnrs.opentypo.application.import_typology;
 
 import fr.cnrs.opentypo.domain.entity.Entity;
 import fr.cnrs.opentypo.domain.entity.Utilisateur;
-import jakarta.servlet.http.HttpSession;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
@@ -33,10 +32,11 @@ public class TypologyImportJobLauncher {
             TypologyCsvParser.ParsedCsv parsed,
             Utilisateur user,
             TypologyImportCollectionProfile collectionProfile,
-            HttpSession httpSession,
+            String progressJobKey,
+            String httpSessionId,
             TypologyImportAnalyzeResult priorAnalysis) {
         importExecutor.submit(() -> runImport(
-                referenceId, parsed, user, collectionProfile, httpSession, priorAnalysis));
+                referenceId, parsed, user, collectionProfile, progressJobKey, httpSessionId, priorAnalysis));
     }
 
     private void runImport(
@@ -44,16 +44,22 @@ public class TypologyImportJobLauncher {
             TypologyCsvParser.ParsedCsv parsed,
             Utilisateur user,
             TypologyImportCollectionProfile collectionProfile,
-            HttpSession httpSession,
+            String progressJobKey,
+            String httpSessionId,
             TypologyImportAnalyzeResult priorAnalysis) {
-        TypologyImportProgress progress = TypologyImportProgressSession.getOrCreate(httpSession);
+        TypologyImportProgress progress = TypologyImportProgressSession.getJob(progressJobKey);
+        if (progress == null) {
+            log.error("Import typologique : progression introuvable (clé={})", progressJobKey);
+            return;
+        }
         log.info("Import typologique démarré (référentiel id={}, {} lignes CSV)",
                 referenceId, parsed != null ? parsed.rows().size() : 0);
         try {
             Entity reference = new Entity();
             reference.setId(referenceId);
             TypologyImportExecutionResult result = typologyImportService.executeImport(
-                    reference, parsed, user, collectionProfile, progress, true, priorAnalysis, httpSession);
+                    reference, parsed, user, collectionProfile, progress, true, priorAnalysis,
+                    progressJobKey, httpSessionId);
             if (result.success()) {
                 progress.completeImporting();
                 log.info("Import typologique terminé (référentiel id={}, {} lignes)",
@@ -67,11 +73,11 @@ public class TypologyImportJobLauncher {
                 progress.fail(result.message());
                 log.error("Import typologique échoué (référentiel id={}) : {}", referenceId, result.message());
             }
-            TypologyImportProgressSession.publish(httpSession, progress);
+            TypologyImportProgressSession.publishJob(progressJobKey, progress, httpSessionId);
         } catch (Exception ex) {
             log.error("Import typologique échoué (référentiel id={})", referenceId, ex);
             progress.fail(ex.getMessage());
-            TypologyImportProgressSession.publish(httpSession, progress);
+            TypologyImportProgressSession.publishJob(progressJobKey, progress, httpSessionId);
         }
     }
 }

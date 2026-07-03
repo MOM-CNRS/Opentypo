@@ -22,6 +22,12 @@ opentypo:
     enabled: ${OPENTYPO_ARK_ENABLED:true}
     naan: ${OPENTYPO_ARK_NAAN:}
     shoulder: ${OPENTYPO_ARK_SHOULDER:}
+  typology-import:
+    image-network-validation: ${OPENTYPO_TYPOLOGY_IMPORT_IMAGE_NETWORK:true}
+    image-validation-parallelism: ${OPENTYPO_TYPOLOGY_IMPORT_IMAGE_PARALLELISM:16}
+    sql-batch-enabled: ${OPENTYPO_TYPOLOGY_IMPORT_SQL_BATCH:true}
+    sql-batch-size: ${OPENTYPO_TYPOLOGY_IMPORT_SQL_BATCH_SIZE:100}
+    sql-lookup-enabled: ${OPENTYPO_TYPOLOGY_IMPORT_SQL_LOOKUP:true}
   # JWT pour l'API REST (POST /api/v1/auth/login). En production, définir OPENTYPO_JWT_SECRET (≥ 32 caractères).
   jwt:
     secret: ${OPENTYPO_JWT_SECRET:change-me-opentypo-jwt-secret-min-32-chars!!}
