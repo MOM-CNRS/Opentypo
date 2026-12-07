@@ -2201,7 +2201,6 @@ public class EntityUpdateBean implements Serializable {
             return;
         }
         corpusLies.remove(index);
-        PrimeFaces.current().ajax().update(":contentPanels", ":growl");
     }
 
     private static boolean safeEqualsIgnoreCaseTrim(String a, String b) {

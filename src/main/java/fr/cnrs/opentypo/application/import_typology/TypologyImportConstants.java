@@ -43,6 +43,8 @@ public final class TypologyImportConstants {
     public static final String COL_CARACT_PHYS_FABRICATION = "caract_phys_fabrication";
     public static final String COL_REFERENCES_REFERENTIEL = "references_referentiel";
     public static final String COL_REFERENCES_TYPOLOGIE_SCIENTIFIQUE = "references_typologie_scientifique";
+    /** Références bibliographiques « autres référentiels » ({@code rereference_bibliographique}). */
+    public static final String COL_REFERENCES_AUTRESREFERENTIEL = "references_autresreferentiel";
     public static final String COL_RELATIONS_ALIGNEMENTS_INTERNE = "relations_alignements_interne";
     public static final String COL_RELATIONS_ALIGNEMENTS_EXTERNE = "relations_alignements_externe";
     /** Ancien nom d'en-tête ; conservé pour la compatibilité des CSV déjà produits. */
@@ -113,6 +115,7 @@ public final class TypologyImportConstants {
             COL_CARACT_PHYS_FABRICATION,
             COL_REFERENCES_REFERENTIEL,
             COL_REFERENCES_TYPOLOGIE_SCIENTIFIQUE,
+            COL_REFERENCES_AUTRESREFERENTIEL,
             COL_RELATIONS_ALIGNEMENTS_INTERNE,
             COL_RELATIONS_ALIGNEMENTS_EXTERNE,
             COL_COMMENTAIRE

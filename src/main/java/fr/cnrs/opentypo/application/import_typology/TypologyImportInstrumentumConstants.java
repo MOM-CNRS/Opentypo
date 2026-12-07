@@ -56,6 +56,7 @@ public final class TypologyImportInstrumentumConstants {
             TypologyImportConstants.COL_CARACT_PHYS_FABRICATION,
             TypologyImportConstants.COL_REFERENCES_REFERENTIEL,
             TypologyImportConstants.COL_REFERENCES_TYPOLOGIE_SCIENTIFIQUE,
+            TypologyImportConstants.COL_REFERENCES_AUTRESREFERENTIEL,
             TypologyImportConstants.COL_RELATIONS_ALIGNEMENTS_INTERNE,
             TypologyImportConstants.COL_RELATIONS_ALIGNEMENTS_EXTERNE,
             TypologyImportConstants.COL_COMMENTAIRE

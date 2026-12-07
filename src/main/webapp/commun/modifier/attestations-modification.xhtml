@@ -131,7 +131,7 @@
                             </h:outputLink>
                             <p:commandLink actionListener="#{entityUpdateBean.removeCorpusLieFromEvent}"
                                            process="@this"
-                                           update="@none"
+                                           update="@form:corpusLiesListPanel :growl"
                                            styleClass="zotero-chip-remove"
                                            title="#{msg['modifier.action.remove']}">
                                 <f:attribute name="corpusIndex" value="#{corpusStatus.index}"/>

@@ -149,6 +149,10 @@ public class TypologyImportRowPayloadBuilder {
         if (ops.shouldWriteField(csvHeaders, TypologyImportConstants.COL_REFERENCES_REFERENTIEL, row, isCreate)) {
             payload.patchMetadata("reference", ops.listToSemicolon(ops.getCell(row, TypologyImportConstants.COL_REFERENCES_REFERENTIEL), true));
         }
+        if (ops.shouldWriteField(csvHeaders, TypologyImportConstants.COL_REFERENCES_AUTRESREFERENTIEL, row, isCreate)) {
+            payload.patchMetadata("rereferenceBibliographique",
+                    ops.listToSemicolon(ops.getCell(row, TypologyImportConstants.COL_REFERENCES_AUTRESREFERENTIEL), true));
+        }
         if (ops.shouldWriteField(csvHeaders, TypologyImportConstants.COL_RELATIONS_ALIGNEMENTS_EXTERNE, row, isCreate)) {
             payload.patchMetadata("alignementExterne", ops.trimToNull(ops.getCell(row, TypologyImportConstants.COL_RELATIONS_ALIGNEMENTS_EXTERNE)));
         }

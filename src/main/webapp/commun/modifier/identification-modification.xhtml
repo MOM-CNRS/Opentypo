@@ -75,7 +75,7 @@
                                                          action="#{entityUpdateBean.deleteAppellationUsuelle(appRef.valeur)}"
                                                          process="@this"
                                                          ajax="true"
-                                                         update="modifierAppellationsPanel :growl"
+                                                         update="@form:modifierAppellationsPanel :growl"
                                                          rendered="#{entityUpdateBean.canEditCurrentBrouillon()}"/>
                                     </span>
                         </ui:repeat>

@@ -246,15 +246,15 @@ public class SearchBean implements Serializable {
                 // Ajouter la collection comme item sélectionnable (avec son code)
                 String collectionValue = "COL:" + collection.getCode();
 
-                Optional<Label> label = collection.getLabels().stream()
-                        .filter(element -> element.getLangue().getCode().equalsIgnoreCase(langSelected))
-                        .findFirst();
-                String collectionDisplayCode = label.isPresent() ? label.get().getNom() : collection.getCode();
-                // Tronquer le code si trop long (max 40 caractères)
-                if (collectionDisplayCode.length() > 40) {
-                    collectionDisplayCode = collectionDisplayCode.substring(0, 37) + "...";
+                // Libellé en texte brut : les noms issus de l'éditeur riche contiennent du HTML (<p>, <strong>…).
+                String collectionDisplayCode = appBean != null
+                        ? appBean.getEntityLabelPlainText(collection)
+                        : toPlainText(resolveLabelNom(collection));
+                if (collectionDisplayCode == null || collectionDisplayCode.isBlank()
+                        || "Non renseigné".equals(collectionDisplayCode)) {
+                    collectionDisplayCode = toPlainText(collection.getCode());
                 }
-                // Collection avec style distinctif (pas d'indentation)
+                collectionDisplayCode = truncateForSelect(collectionDisplayCode, 40);
                 items.add(new SelectItem(collectionValue, "📁 " + collectionDisplayCode));
                 
                 // Récupérer les références rattachées à cette collection
@@ -271,15 +271,11 @@ public class SearchBean implements Serializable {
                 // Ajouter les références comme items sélectionnables avec indentation visuelle importante
                 for (Entity reference : collectionReferences) {
                     if (reference != null && reference.getCode() != null) {
-                        // Utiliser un préfixe pour identifier que c'est une référence
                         String value = "REF:" + collection.getCode() + ":" + reference.getCode();
-                        // Utiliser le code de la référence avec indentation visuelle importante et icône
-                        String displayCode = reference.getCode();
-                        // Tronquer le code si trop long (max 40 caractères car on a plus d'espace avec l'indentation)
-                        if (displayCode.length() > 40) {
-                            displayCode = displayCode.substring(0, 37) + "...";
-                        }
-                        // Indentation importante avec caractères non-breaking space pour un décalage visible
+                        String displayCode = appBean != null
+                                ? appBean.getEntityCodePlainText(reference)
+                                : toPlainText(reference.getCode());
+                        displayCode = truncateForSelect(displayCode, 40);
                         items.add(new SelectItem(value, "\u00A0\u00A0\u00A0\u00A0📖 " + displayCode));
                     }
                 }
@@ -289,6 +285,36 @@ public class SearchBean implements Serializable {
         }
         
         return items;
+    }
+
+    private String resolveLabelNom(Entity entity) {
+        if (entity == null || entity.getLabels() == null) {
+            return entity != null ? entity.getCode() : "";
+        }
+        return entity.getLabels().stream()
+                .filter(element -> element.getLangue() != null
+                        && element.getLangue().getCode() != null
+                        && element.getLangue().getCode().equalsIgnoreCase(langSelected))
+                .findFirst()
+                .map(Label::getNom)
+                .orElse(entity.getCode());
+    }
+
+    private static String toPlainText(String html) {
+        if (html == null || html.isBlank()) {
+            return "";
+        }
+        return html.replaceAll("<[^>]+>", " ").replaceAll("\\s+", " ").trim();
+    }
+
+    private static String truncateForSelect(String text, int maxLength) {
+        if (text == null) {
+            return "";
+        }
+        if (text.length() <= maxLength) {
+            return text;
+        }
+        return text.substring(0, Math.max(0, maxLength - 3)) + "...";
     }
 
     /**

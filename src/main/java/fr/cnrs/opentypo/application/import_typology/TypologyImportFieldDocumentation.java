@@ -176,6 +176,8 @@ public final class TypologyImportFieldDocumentation {
                 "Références bibliographiques : entrées séparées par || ; format avec paires selon les règles import (références).");
         m.put(TypologyImportConstants.COL_REFERENCES_TYPOLOGIE_SCIENTIFIQUE,
                 "Référence ou libellé de typologie scientifique (texte métadonnées).");
+        m.put(TypologyImportConstants.COL_REFERENCES_AUTRESREFERENTIEL,
+                "Références bibliographiques : entrées séparées par || ; format avec paires selon les règles import (références).");
         m.put(TypologyImportConstants.COL_RELATIONS_ALIGNEMENTS_INTERNE,
                 "Alignements internes (texte ou URIs selon saisie métier).");
         m.put(TypologyImportConstants.COL_RELATIONS_ALIGNEMENTS_EXTERNE,
