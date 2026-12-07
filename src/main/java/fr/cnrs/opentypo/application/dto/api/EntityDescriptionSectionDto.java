@@ -21,8 +21,8 @@ public record EntityDescriptionSectionDto(
         String metrologieDetail,
         @Schema(description = "Fonctions / usages (références entity, code FONCTION_USAGE).")
         List<OpenThesoReferenceDto> fonctionsUsage,
-        @Schema(description = "Catégorie fonctionnelle (référence sur l'entité).", nullable = true)
-        OpenThesoReferenceDto categorieFonctionnelle,
+        @Schema(description = "Catégories fonctionnelles (références entity, code CATEGORIE_FONCTIONNELLE).")
+        List<OpenThesoReferenceDto> categoriesFonctionnelles,
         @Schema(description = "Relation(s) d'imitation (métadonnées, texte libre).", nullable = true)
         String relationImitation,
         @Schema(description = "Dénomination instrumentum (métadonnées, texte libre).", nullable = true)

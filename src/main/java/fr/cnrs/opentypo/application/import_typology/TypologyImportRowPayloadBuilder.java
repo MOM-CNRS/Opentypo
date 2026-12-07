@@ -302,14 +302,9 @@ public class TypologyImportRowPayloadBuilder {
             }
             payload.setDescriptionDetailPatch(patch);
         }
-        if (ops.shouldWriteField(csvHeaders, TypologyImportInstrumentumConstants.COL_DESCRIPTION_CATEGORIE_FONCTIONNELLE, row, isCreate)) {
-            TypologyImportRowPayload.OpenthesoEntry categorieRef = openthesoFromCell(ops, row,
-                    TypologyImportInstrumentumConstants.COL_DESCRIPTION_CATEGORIE_FONCTIONNELLE,
-                    ReferenceOpenthesoEnum.CATEGORIE_FONCTIONNELLE.name());
-            if (categorieRef != null) {
-                payload.setCategorieFonctionnelleRef(categorieRef);
-            }
-        }
+        collectOpenthesoList(ops, payload, row, csvHeaders, isCreate,
+                TypologyImportInstrumentumConstants.COL_DESCRIPTION_CATEGORIE_FONCTIONNELLE,
+                ReferenceOpenthesoEnum.CATEGORIE_FONCTIONNELLE.name());
         if (ops.shouldWriteField(csvHeaders, TypologyImportInstrumentumConstants.COL_DESCRIPTION_RELATION_IMITATION, row, isCreate)) {
             TypologyImportRowPayload.OpenthesoEntry ref = openthesoFromCell(ops, row,
                     TypologyImportInstrumentumConstants.COL_DESCRIPTION_RELATION_IMITATION,

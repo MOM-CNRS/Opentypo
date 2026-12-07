@@ -138,6 +138,16 @@ public class Entity implements Serializable {
     @OneToMany(mappedBy = "entity", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<ReferenceOpentheso> cuissonsPostCuisson = new ArrayList<>();
 
+    @SQLRestriction("code = 'CATEGORIE_FONCTIONNELLE'")
+    @OneToMany(mappedBy = "entity", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<ReferenceOpentheso> categoriesFonctionnelles = new ArrayList<>();
+
+    /**
+     * Ancienne FK mono-valeur ({@code entity.categorie_fonctionnelle}), conservée pour la colonne en base.
+     * Préférer {@link #categoriesFonctionnelles} ; {@link #getCategorieFonctionnelle()} renvoie le premier élément.
+     */
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "categorie_fonctionnelle")
     private ReferenceOpentheso categorieFonctionnelle;
@@ -694,6 +704,29 @@ public class Entity implements Serializable {
         if (periode != null) {
             periode.setEntity(this);
             this.periodes.add(periode);
+        }
+    }
+
+    /** Première catégorie fonctionnelle (compat mono-valeur / validation). */
+    public ReferenceOpentheso getCategorieFonctionnelle() {
+        if (categoriesFonctionnelles != null && !categoriesFonctionnelles.isEmpty()) {
+            return categoriesFonctionnelles.get(0);
+        }
+        return categorieFonctionnelle;
+    }
+
+    public void setCategorieFonctionnelle(ReferenceOpentheso ref) {
+        if (this.categoriesFonctionnelles == null) {
+            this.categoriesFonctionnelles = new ArrayList<>();
+        }
+        this.categoriesFonctionnelles.clear();
+        this.categorieFonctionnelle = null;
+        if (ref != null) {
+            ref.setEntity(this);
+            if (ref.getCode() == null || ref.getCode().isBlank()) {
+                ref.setCode("CATEGORIE_FONCTIONNELLE");
+            }
+            this.categoriesFonctionnelles.add(ref);
         }
     }
 

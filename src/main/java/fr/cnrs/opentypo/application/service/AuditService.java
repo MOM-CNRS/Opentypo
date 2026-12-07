@@ -702,6 +702,7 @@ public class AuditService {
             }
 
             putReferenceOpenthesoAudList(data, entityId, revisionNumber, "FONCTION_USAGE", "fonctionUsage");
+            putReferenceOpenthesoAudList(data, entityId, revisionNumber, "CATEGORIE_FONCTIONNELLE", "categorieFonctionnelle");
             putReferenceOpenthesoAudList(data, entityId, revisionNumber, "FABRICATION_FACONNAGE", "fabricationPhysique");
             putReferenceOpenthesoAudList(data, entityId, revisionNumber, "COULEUR_PATE", "couleurPate");
             putReferenceOpenthesoAudList(data, entityId, revisionNumber, "NATURE_PATE", "naturePate");

@@ -573,12 +573,19 @@ public class OpenThesoDialogBean implements Serializable {
                 entityRepository.save(entity);
                 candidatBean.updatePeriodeFromOpenTheso();
                 break;
-            case ReferenceOpenthesoEnum.CATEGORIE,
-                 ReferenceOpenthesoEnum.CATEGORIE_FONCTIONNELLE:
+            case ReferenceOpenthesoEnum.CATEGORIE:
                 referenceOpentheso.setEntity(entity);
-                // Sauvegarder la référence d'abord
                 createdReference = referenceOpenthesoRepository.save(referenceOpentheso);
                 entity.setCategorieFonctionnelle(createdReference);
+                entityRepository.save(entity);
+                break;
+            case ReferenceOpenthesoEnum.CATEGORIE_FONCTIONNELLE:
+                referenceOpentheso.setEntity(entity);
+                createdReference = referenceOpenthesoRepository.save(referenceOpentheso);
+                if (entity.getCategoriesFonctionnelles() == null) {
+                    entity.setCategoriesFonctionnelles(new ArrayList<>());
+                }
+                entity.getCategoriesFonctionnelles().add(createdReference);
                 entityRepository.save(entity);
                 break;
             case ReferenceOpenthesoEnum.AIRE_CIRCULATION:

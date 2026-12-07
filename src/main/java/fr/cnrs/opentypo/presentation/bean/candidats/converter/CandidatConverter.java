@@ -99,8 +99,15 @@ public class CandidatConverter {
                 .collect(java.util.stream.Collectors.joining("; "));
         }
         candidat.setAireCirculation(aireCirculationStr);
-        candidat.setCategorieFonctionnelle(entity.getCategorieFonctionnelle() != null ? 
-            entity.getCategorieFonctionnelle().getValeur() : "");
+        if (entity.getCategoriesFonctionnelles() != null && !entity.getCategoriesFonctionnelles().isEmpty()) {
+            candidat.setCategorieFonctionnelle(entity.getCategoriesFonctionnelles().stream()
+                    .filter(r -> r != null && r.getValeur() != null && !r.getValeur().isBlank())
+                    .map(ReferenceOpentheso::getValeur)
+                    .collect(java.util.stream.Collectors.joining("; ")));
+        } else {
+            candidat.setCategorieFonctionnelle(entity.getCategorieFonctionnelle() != null
+                    ? entity.getCategorieFonctionnelle().getValeur() : "");
+        }
         candidat.setReference(entity.getReference());
         candidat.setTypologiqueScientifique(entity.getTypologieScientifique());
         candidat.setIdentifiantPerenne(entity.getIdentifiantPerenne());

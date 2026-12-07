@@ -42,11 +42,22 @@ public class EntityFullDetailHydrator {
         entity.setCreateBy(text(root, "createBy"));
         entity.setEntityType(mapEntityType(root.get("entityType")));
         entity.setMetadata(mapMetadata(root.get("metadata"), entity));
-        entity.setCategorieFonctionnelle(mapReference(root.get("categorieFonctionnelle"), entity));
         entity.setLabels(mapLabels(root.get("labels"), entity));
         entity.setDescriptions(mapDescriptions(root.get("descriptions"), entity));
         entity.setImages(mapImages(root.get("images"), entity));
         distributeReferences(entity, root.get("referencesOpentheso"));
+        if (entity.getCategoriesFonctionnelles() == null || entity.getCategoriesFonctionnelles().isEmpty()) {
+            ReferenceOpentheso legacyCat = mapReference(root.get("categorieFonctionnelle"), entity);
+            if (legacyCat != null) {
+                if (entity.getCategoriesFonctionnelles() == null) {
+                    entity.setCategoriesFonctionnelles(new ArrayList<>());
+                }
+                if (legacyCat.getCode() == null || legacyCat.getCode().isBlank()) {
+                    legacyCat.setCode("CATEGORIE_FONCTIONNELLE");
+                }
+                entity.getCategoriesFonctionnelles().add(legacyCat);
+            }
+        }
         entity.setDescriptionDetail(mapDescriptionDetail(root.get("descriptionDetail"), entity));
         entity.setDescriptionPate(mapDescriptionPate(root.get("descriptionPate"), entity));
         entity.setDescriptionMonnaie(mapDescriptionMonnaie(root.get("descriptionMonnaie"), entity));
@@ -193,6 +204,7 @@ public class EntityFullDetailHydrator {
                 case "AIRE_CIRCULATION" -> entity.getAiresCirculation().add(ref);
                 case "APPELLATION_USUELLE" -> entity.getAppellationsUsuelles().add(ref);
                 case "FONCTION_USAGE" -> entity.getFonctionsUsage().add(ref);
+                case "CATEGORIE_FONCTIONNELLE" -> entity.getCategoriesFonctionnelles().add(ref);
                 case "FABRICATION_FACONNAGE" -> entity.getFabricationsFaconnage().add(ref);
                 case "COULEUR_PATE" -> entity.getCouleursPate().add(ref);
                 case "NATURE_PATE" -> entity.getNaturesPate().add(ref);

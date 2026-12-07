@@ -337,6 +337,7 @@ public class EntityUpdateBean implements Serializable {
     private List<ReferenceOpentheso> inclusionsPate = new ArrayList<>();
     private List<ReferenceOpentheso> cuissonsPostCuisson = new ArrayList<>();
     private PactolsConcept categorieFonctionnelleAutocompleteSelection = new PactolsConcept();
+    private List<ReferenceOpentheso> categoriesFonctionnelles = new ArrayList<>();
     private PactolsConcept relationImitationAutocompleteSelection = new PactolsConcept();
     private PactolsConcept denominationInstrumentumAutocompleteSelection = new PactolsConcept();
     private PactolsConcept metrologieAutocompleteSelection = new PactolsConcept();
@@ -484,7 +485,12 @@ public class EntityUpdateBean implements Serializable {
         List<ReferenceOpentheso> cqList = entity.getCuissonsPostCuisson();
         cuissonsPostCuisson = cqList != null && !cqList.isEmpty() ? new ArrayList<>(cqList) : new ArrayList<>();
         cuissonPostCuissonAutocompleteSelection = new PactolsConcept();
-        categorieFonctionnelleAutocompleteSelection = refToConcept(entity.getDescriptionMonnaie() != null ? entity.getDescriptionMonnaie().getEntity().getCategorieFonctionnelle() : null);
+        List<ReferenceOpentheso> catFonc = entity.getCategoriesFonctionnelles();
+        categoriesFonctionnelles = catFonc != null && !catFonc.isEmpty() ? new ArrayList<>(catFonc) : new ArrayList<>();
+        if (categoriesFonctionnelles.isEmpty() && entity.getCategorieFonctionnelle() != null) {
+            categoriesFonctionnelles.add(entity.getCategorieFonctionnelle());
+        }
+        categorieFonctionnelleAutocompleteSelection = new PactolsConcept();
         relationImitationAutocompleteSelection = new PactolsConcept();
         if (entity.getMetadata() != null && StringUtils.hasText(entity.getMetadata().getRelationImitation())) {
             relationImitationAutocompleteSelection.setSelectedTerm(entity.getMetadata().getRelationImitation());
@@ -665,6 +671,7 @@ public class EntityUpdateBean implements Serializable {
         inclusionsPate = new ArrayList<>();
         cuissonsPostCuisson = new ArrayList<>();
         categorieFonctionnelleAutocompleteSelection = new PactolsConcept();
+        categoriesFonctionnelles = new ArrayList<>();
         relationImitationAutocompleteSelection = new PactolsConcept();
         denominationInstrumentumAutocompleteSelection = new PactolsConcept();
         aireCirculationAutocompleteSelection = new PactolsConcept();
@@ -1505,6 +1512,12 @@ public class EntityUpdateBean implements Serializable {
         }
 
         replaceEntityOpenthesoList(entityToUpdate, fonctionsUsage, ReferenceOpenthesoEnum.FONCTION_USAGE, Entity::getFonctionsUsage);
+        if (entityToUpdate.getId() != null && referenceOpenthesoRepository != null) {
+            referenceOpenthesoRepository.clearEntityCategorieFonctionnelleRefsToAires(entityToUpdate.getId());
+        }
+        entityToUpdate.setCategorieFonctionnelle(null);
+        replaceEntityOpenthesoList(entityToUpdate, categoriesFonctionnelles, ReferenceOpenthesoEnum.CATEGORIE_FONCTIONNELLE,
+                Entity::getCategoriesFonctionnelles);
         replaceEntityOpenthesoList(entityToUpdate, fabricationsFaconnage, ReferenceOpenthesoEnum.FABRICATION_FACONNAGE, Entity::getFabricationsFaconnage);
         replaceEntityOpenthesoList(entityToUpdate, couleursPate, ReferenceOpenthesoEnum.COULEUR_PATE, Entity::getCouleursPate);
         replaceEntityOpenthesoList(entityToUpdate, naturesPate, ReferenceOpenthesoEnum.NATURE_PATE, Entity::getNaturesPate);
@@ -1549,13 +1562,6 @@ public class EntityUpdateBean implements Serializable {
                     entityToUpdate.getLabels().add(lbl);
                 }
             }
-        }
-
-        if (categorieFonctionnelleAutocompleteSelection != null && StringUtils.hasText(categorieFonctionnelleAutocompleteSelection.getSelectedTerm())) {
-            ReferenceOpentheso fonc = conceptToReferenceOpentheso(categorieFonctionnelleAutocompleteSelection, ReferenceOpenthesoEnum.CATEGORIE_FONCTIONNELLE.name(), entityToUpdate);
-            entityToUpdate.setCategorieFonctionnelle(referenceOpenthesoRepository.save(fonc));
-        } else {
-            entityToUpdate.setCategorieFonctionnelle(null);
         }
 
         // Mise à jour des descriptions (remplacer, pas ajouter)
@@ -1994,6 +2000,17 @@ public class EntityUpdateBean implements Serializable {
 
     public void deleteFonctionUsage(String valeur) {
         removeOpenthesoByValeurIgnoreCase(fonctionsUsage, valeur);
+    }
+
+    public void addCategorieFonctionnelleFromAutocomplete() {
+        if (categoriesFonctionnelles == null) categoriesFonctionnelles = new ArrayList<>();
+        addOpenthesoFromAutocompleteList(categoriesFonctionnelles, categorieFonctionnelleAutocompleteSelection,
+                ReferenceOpenthesoEnum.CATEGORIE_FONCTIONNELLE, "modifier.opentheso.list.categoriesFonctionnelles");
+        categorieFonctionnelleAutocompleteSelection = new PactolsConcept();
+    }
+
+    public void deleteCategorieFonctionnelle(String valeur) {
+        removeOpenthesoByValeurIgnoreCase(categoriesFonctionnelles, valeur);
     }
 
     public void addFabricationFaconnageFromAutocomplete() {

@@ -188,7 +188,7 @@ public class DemandeValidationRequirementsService {
         if (!hasAireCirculation(entity)) {
             missing.add("Aire de circulation (au moins une valeur)");
         }
-        if (entity.getCategorieFonctionnelle() == null) {
+        if (entity.getCategoriesFonctionnelles() == null || entity.getCategoriesFonctionnelles().isEmpty()) {
             missing.add("Catégorie fonctionnelle");
         }
         var cp = entity.getCaracteristiquePhysique();

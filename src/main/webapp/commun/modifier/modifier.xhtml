@@ -155,6 +155,7 @@
                         : el.closest('.modifier-production-editor') ? 'modifierProductionAC'
                         : el.closest('.modifier-aires-circulation-editor') ? 'modifierAireCirculationAC'
                         : el.closest('.modifier-fonction-usage-editor') ? 'modifierFonctionUsageAC'
+                        : el.closest('.modifier-categorie-fonctionnelle-editor') ? 'modifierCategorieFonctionnelleAC'
                         : el.closest('.modifier-fabrication-faconnage-editor') ? 'modifierFabricationFaconnageAC'
                         : el.closest('.modifier-couleur-pate-editor') ? 'modifierCouleurPateAC'
                         : el.closest('.modifier-nature-pate-editor') ? 'modifierNaturePateAC'
@@ -193,6 +194,8 @@
                     modifierAddAireCirculationCmd();
                 } else if (widgetVar === 'modifierFonctionUsageAC' && typeof modifierAddFonctionUsageCmd === 'function') {
                     modifierAddFonctionUsageCmd();
+                } else if (widgetVar === 'modifierCategorieFonctionnelleAC' && typeof modifierAddCategorieFonctionnelleCmd === 'function') {
+                    modifierAddCategorieFonctionnelleCmd();
                 } else if (widgetVar === 'modifierFabricationFaconnageAC' && typeof modifierAddFabricationFaconnageCmd === 'function') {
                     modifierAddFabricationFaconnageCmd();
                 } else if (widgetVar === 'modifierCouleurPateAC' && typeof modifierAddCouleurPateCmd === 'function') {

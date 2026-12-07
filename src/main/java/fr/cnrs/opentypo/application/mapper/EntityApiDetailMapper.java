@@ -73,7 +73,7 @@ public class EntityApiDetailMapper {
                 detail != null ? detail.getMarques() : null,
                 detail != null ? detail.getMetrologie() : null,
                 toRefs(refsByCode.get("FONCTION_USAGE")),
-                toRef(entity.getCategorieFonctionnelle()),
+                toRefs(refsByCode.get("CATEGORIE_FONCTIONNELLE")),
                 metadata != null ? metadata.getRelationImitation() : null,
                 metadata != null ? metadata.getDenominationInstrumentum() : null,
                 monnaie != null ? monnaie.getDroit() : null,

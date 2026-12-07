@@ -223,7 +223,22 @@ public class TypeService implements Serializable {
                         .build());
             }
         }
-        duplicate.setCategorieFonctionnelle(source.getCategorieFonctionnelle());
+        if (source.getCategoriesFonctionnelles() != null) {
+            for (ReferenceOpentheso srcCat : source.getCategoriesFonctionnelles()) {
+                if (srcCat == null) {
+                    continue;
+                }
+                duplicate.getCategoriesFonctionnelles().add(ReferenceOpentheso.builder()
+                        .code(ReferenceOpenthesoEnum.CATEGORIE_FONCTIONNELLE.name())
+                        .valeur(srcCat.getValeur())
+                        .url(srcCat.getUrl())
+                        .conceptId(srcCat.getConceptId())
+                        .thesaurusId(srcCat.getThesaurusId())
+                        .collectionId(srcCat.getCollectionId())
+                        .entity(duplicate)
+                        .build());
+            }
+        }
         duplicate.setAuteurs(source.getAuteurs() != null ? new ArrayList<>(source.getAuteurs()) : new ArrayList<>());
         duplicate.setAuteursScientifiques(
                 source.getAuteursScientifiques() != null

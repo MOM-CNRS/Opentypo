@@ -3578,7 +3578,7 @@ public class ApplicationBean implements Serializable {
                 && hasAnyValue(selectedEntity.getCaracteristiquePhysique() != null
                         ? selectedEntity.getCaracteristiquePhysique().getForme() : null);
         return hasAnyValue(dd != null ? dd.getDecors() : null) || hasAnyValue(dd != null ? dd.getMarques() : null)
-                || hasAnyValue(selectedEntity.getFonctionsUsage()) || hasAnyValue(selectedEntity.getCategorieFonctionnelle())
+                || hasAnyValue(selectedEntity.getFonctionsUsage()) || hasAnyValue(selectedEntity.getCategoriesFonctionnelles())
                 || hasAnyValue(m != null ? m.getDenominationInstrumentum() : null)
                 || hasFormeCeramique;
     }

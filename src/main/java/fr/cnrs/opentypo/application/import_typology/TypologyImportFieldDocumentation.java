@@ -157,7 +157,7 @@ public final class TypologyImportFieldDocumentation {
 
         // Instrumentum — champs dédiés
         m.put(TypologyImportInstrumentumConstants.COL_DESCRIPTION_CATEGORIE_FONCTIONNELLE,
-                "Catégorie fonctionnelle OpenTheso : libellé:url ou libellé seul.");
+                "Catégorie(s) fonctionnelle(s) OpenTheso : plusieurs entrées séparées par || ; format libellé:url ou libellé seul.");
         m.put(TypologyImportInstrumentumConstants.COL_DESCRIPTION_RELATION_IMITATION,
                 "Relation d’imitation OpenTheso : libellé:url ou libellé seul.");
         m.put(TypologyImportInstrumentumConstants.COL_DESCRIPTION_DENOMINATION,

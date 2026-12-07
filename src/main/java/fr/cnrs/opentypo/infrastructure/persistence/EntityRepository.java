@@ -159,7 +159,7 @@ public interface EntityRepository extends JpaRepository<Entity, Long> {
     @Query("SELECT DISTINCT e FROM Entity e "
             + "LEFT JOIN FETCH e.entityType "
             + "LEFT JOIN FETCH e.metadata "
-            + "LEFT JOIN FETCH e.categorieFonctionnelle "
+            + "LEFT JOIN FETCH e.categoriesFonctionnelles "
             + "LEFT JOIN FETCH e.labels l LEFT JOIN FETCH l.langue "
             + "WHERE e.id = :id")
     Optional<Entity> findByIdForApi(@Param("id") Long id);
@@ -171,7 +171,7 @@ public interface EntityRepository extends JpaRepository<Entity, Long> {
     @Query("SELECT DISTINCT e FROM Entity e "
             + "LEFT JOIN FETCH e.entityType "
             + "LEFT JOIN FETCH e.metadata "
-            + "LEFT JOIN FETCH e.categorieFonctionnelle "
+            + "LEFT JOIN FETCH e.categoriesFonctionnelles "
             + "LEFT JOIN FETCH e.labels l LEFT JOIN FETCH l.langue "
             + "WHERE e.id IN :ids")
     List<Entity> findByIdsForApi(@Param("ids") Collection<Long> ids);
