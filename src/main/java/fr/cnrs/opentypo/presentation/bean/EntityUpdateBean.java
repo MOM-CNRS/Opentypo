@@ -1661,6 +1661,7 @@ public class EntityUpdateBean implements Serializable {
 
         applicationBean.setSelectedEntity(entitySaved);
         applicationBean.invalidateCatalogNavigationCache(entitySaved.getId());
+        applicationBean.refreshZoteroBibliographyPresentation();
 
         editingEntity = false;
         resetCategoryDialogForm();
@@ -1892,6 +1893,7 @@ public class EntityUpdateBean implements Serializable {
             applicationBean.setSelectedEntity(
                     entityRepository.findById(applicationBean.getSelectedEntity().getId())
                             .orElse(applicationBean.getSelectedEntity()));
+            applicationBean.refreshZoteroBibliographyPresentation();
         }
     }
 

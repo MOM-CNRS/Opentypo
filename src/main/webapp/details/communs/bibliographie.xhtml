@@ -33,7 +33,7 @@
                                         <ui:param name="lazyLoadingMessageKey" value="reference.bibliography.zotero.loading"/>
                                         <ui:param name="lazyPanelKey" value="typeZotero"/>
                                         <ui:param name="lazyInsideParentForm" value="true"/>
-                                        <ui:param name="lazyAutoRun" value="#{applicationBean.isShowTypePanel() and applicationBean.zoteroBibliographyPendingLoad}"/>
+                                        <ui:param name="lazyAutoRun" value="#{applicationBean.zoteroBibliographyPendingLoad and (applicationBean.isShowTypePanel() or applicationBean.isShowGroupePanel() or applicationBean.isShowSeriePanel())}"/>
                                     </ui:include>
                                 </ui:fragment>
                                 </ui:fragment>

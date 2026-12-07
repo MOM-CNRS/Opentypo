@@ -2544,6 +2544,18 @@ public class ApplicationBean implements Serializable {
     }
 
     /**
+     * Invalide le cache Zotero puis recharge le HTML bibliographique
+     * (après sauvegarde / sortie du mode édition), pour éviter l'affichage
+     * transitoire en puces / clés brutes avant un F5.
+     */
+    public void refreshZoteroBibliographyPresentation() {
+        prepareZoteroLazyLoad(selectedEntity);
+        if (zoteroBibliographyPendingLoad) {
+            loadZoteroBibliographyLazy();
+        }
+    }
+
+    /**
      * Charge la bibliographie Zotero en AJAX (évite les appels HTTP bloquants au rendu JSF).
      */
     public void loadZoteroBibliographyLazy() {
