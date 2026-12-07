@@ -3556,17 +3556,19 @@ public class ApplicationBean implements Serializable {
                 || hasAnyValue(cp.getTechnique()) || hasAnyValue(selectedEntity.getFabricationsFaconnage());
     }
 
-    /** Bloc Description (décors, marques, fonction, catégorie fonctionnelle) */
+    /** Bloc Description (décors, marques, fonction, catégorie fonctionnelle). Forme : céramique uniquement. */
     public boolean showDescriptionBlock() {
         if (selectedEntity == null) return false;
         if (showEmptyBlocksInDetailView()) return true;
         var dd = selectedEntity.getDescriptionDetail();
         var m = selectedEntity.getMetadata();
+        boolean hasFormeCeramique = isCeramiqueTypo()
+                && hasAnyValue(selectedEntity.getCaracteristiquePhysique() != null
+                        ? selectedEntity.getCaracteristiquePhysique().getForme() : null);
         return hasAnyValue(dd != null ? dd.getDecors() : null) || hasAnyValue(dd != null ? dd.getMarques() : null)
                 || hasAnyValue(selectedEntity.getFonctionsUsage()) || hasAnyValue(selectedEntity.getCategorieFonctionnelle())
                 || hasAnyValue(m != null ? m.getDenominationInstrumentum() : null)
-                || hasAnyValue(selectedEntity.getCaracteristiquePhysique() != null
-                        ? selectedEntity.getCaracteristiquePhysique().getForme() : null);
+                || hasFormeCeramique;
     }
 
     /** Bloc Production */
