@@ -120,8 +120,22 @@
     display: flex;
     align-items: center;
     justify-content: center;
+    margin: 0;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    background: #f5f5f5;
     color: rgba(var(--tc-main-rgb), 0.22);
     font-size: 1.75rem;
+}
+
+.type-catalog-cards-scope .type-catalog-card__placeholder .reference-placeholder-text {
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: #b0b0b0;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    text-align: center;
 }
 
 .type-catalog-cards-scope .type-catalog-card__footer {

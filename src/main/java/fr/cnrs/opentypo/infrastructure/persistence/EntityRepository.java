@@ -20,17 +20,53 @@ import java.util.Optional;
 public interface EntityRepository extends JpaRepository<Entity, Long> {
 
     /**
-     * Trouve une entité par son code (via metadata)
+     * Entités partageant le même code métier, triées par priorité de type
+     * (COLLECTION → REFERENTIEL → CATEGORIE → GROUPE → SERIE → TYPE) puis id.
      */
-    @Query("SELECT e FROM Entity e JOIN e.metadata m WHERE m.code = :code")
-    Optional<Entity> findByCode(@Param("code") String code);
+    @Query("SELECT e FROM Entity e JOIN e.metadata m JOIN e.entityType t "
+            + "WHERE m.code = :code "
+            + "ORDER BY CASE t.code "
+            + "WHEN 'COLLECTION' THEN 0 "
+            + "WHEN 'REFERENTIEL' THEN 1 "
+            + "WHEN 'CATEGORIE' THEN 2 "
+            + "WHEN 'GROUPE' THEN 3 "
+            + "WHEN 'SERIE' THEN 4 "
+            + "WHEN 'TYPE' THEN 5 "
+            + "ELSE 6 END, e.id ASC")
+    List<Entity> findAllByCodeOrdered(@Param("code") String code);
+
+    /**
+     * Résout un code éventuellement partagé entre plusieurs entités (unicité scopée).
+     * Retourne le match de plus haute priorité de type.
+     */
+    default Optional<Entity> findByCode(String code) {
+        List<Entity> matches = findAllByCodeOrdered(code);
+        return matches.isEmpty() ? Optional.empty() : Optional.of(matches.getFirst());
+    }
+
+    /**
+     * Identifiants pour un code métier (égalité insensible à la casse), priorité de type puis id.
+     */
+    @Query("SELECT e.id FROM Entity e JOIN e.metadata m JOIN e.entityType t "
+            + "WHERE LOWER(CAST(m.code AS string)) = LOWER(CAST(:code AS string)) "
+            + "ORDER BY CASE t.code "
+            + "WHEN 'COLLECTION' THEN 0 "
+            + "WHEN 'REFERENTIEL' THEN 1 "
+            + "WHEN 'CATEGORIE' THEN 2 "
+            + "WHEN 'GROUPE' THEN 3 "
+            + "WHEN 'SERIE' THEN 4 "
+            + "WHEN 'TYPE' THEN 5 "
+            + "ELSE 6 END, e.id ASC")
+    List<Long> findIdsByMetadataCodeExactIgnoreCaseOrdered(@Param("code") String code);
 
     /**
      * Recherche par code métier (metadata), égalité insensible à la casse.
+     * En cas de doublons de code, retourne l'id de plus haute priorité de type.
      */
-    @Query("SELECT e.id FROM Entity e JOIN e.metadata m "
-            + "WHERE LOWER(CAST(m.code AS string)) = LOWER(CAST(:code AS string))")
-    Optional<Long> findIdByMetadataCodeExactIgnoreCase(@Param("code") String code);
+    default Optional<Long> findIdByMetadataCodeExactIgnoreCase(String code) {
+        List<Long> ids = findIdsByMetadataCodeExactIgnoreCaseOrdered(code);
+        return ids.isEmpty() ? Optional.empty() : Optional.of(ids.getFirst());
+    }
 
     /**
      * Recherche par code métier (metadata), sous-chaîne (contient), insensible à la casse.
@@ -142,14 +178,11 @@ public interface EntityRepository extends JpaRepository<Entity, Long> {
 
     /**
      * Loads an entity by metadata code (same graph as {@link #findByIdForApi(Long)}).
+     * Si plusieurs entités partagent le code, résout via la priorité de type puis charge le graphe API.
      */
-    @Query("SELECT DISTINCT e FROM Entity e "
-            + "LEFT JOIN FETCH e.entityType "
-            + "LEFT JOIN FETCH e.metadata m "
-            + "LEFT JOIN FETCH e.categorieFonctionnelle "
-            + "LEFT JOIN FETCH e.labels l LEFT JOIN FETCH l.langue "
-            + "WHERE LOWER(CAST(m.code AS string)) = LOWER(CAST(:code AS string))")
-    Optional<Entity> findByCodeForApi(@Param("code") String code);
+    default Optional<Entity> findByCodeForApi(String code) {
+        return findIdByMetadataCodeExactIgnoreCase(code).flatMap(this::findByIdForApi);
+    }
 
     /**
      * Filtered search returning entity ids (REST API advanced search). All filter parameters may be null

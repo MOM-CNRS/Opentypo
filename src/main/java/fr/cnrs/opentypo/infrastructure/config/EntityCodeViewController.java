@@ -8,6 +8,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -46,10 +48,18 @@ public class EntityCodeViewController {
             return "forward:/index.xhtml";
         }
 
-        Entity entity = entityRepository.findByCode(code).orElse(null);
-        if (entity == null) {
+        List<Entity> matches = entityRepository.findAllByCodeOrdered(code);
+        if (matches.isEmpty()) {
             log.debug("Entité non trouvée pour le code : {}", code);
             return "redirect:/";
+        }
+        Entity entity = matches.getFirst();
+        if (matches.size() > 1) {
+            log.warn("Code '{}' partagé par {} entités ; résolution URL → id={} type={}",
+                    code,
+                    matches.size(),
+                    entity.getId(),
+                    entity.getEntityType() != null ? entity.getEntityType().getCode() : "?");
         }
 
         request.setAttribute("entityCodeFromUrl", code);

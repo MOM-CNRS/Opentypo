@@ -92,8 +92,8 @@
                                                     alt="#{applicationBean.getEntityCodePlainText(type)}"
                                                     rendered="#{not empty type.image and not empty type.image.url}"/>
                                     <ui:fragment rendered="#{empty type.image or empty type.image.url}">
-                                        <div class="type-catalog-card__placeholder" aria-hidden="true">
-                                            <i class="pi pi-image"/>
+                                        <div class="type-catalog-card__placeholder reference-image-placeholder" aria-hidden="true">
+                                            <span class="reference-placeholder-text">OpenTypo</span>
                                         </div>
                                     </ui:fragment>
                                 </div>
