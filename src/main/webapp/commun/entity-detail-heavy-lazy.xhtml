@@ -4,26 +4,22 @@
 
     <ui:fragment rendered="#{!entityUpdateBean.editingEntity}">
         <ui:fragment rendered="#{lazyInsideParentForm ne true and lazyInsideParentForm ne 'true'}">
-            <h:form id="entityDetailHeavyLazyForm_#{lazyPanelKey}" styleClass="entity-detail-heavy-lazy-form">
+            <h:form id="entityDetailHeavyLazyForm_#{lazyPanelKey}" styleClass="entity-detail-heavy-lazy-form catalog-lazy-remote-form">
                 <ui:include src="entity-detail-heavy-lazy-remote.xhtml"/>
             </h:form>
         </ui:fragment>
         <ui:fragment rendered="#{lazyInsideParentForm eq true or lazyInsideParentForm eq 'true'}">
             <ui:include src="entity-detail-heavy-lazy-remote.xhtml"/>
         </ui:fragment>
-        <h:panelGroup id="entityDetailHeavyLazySection_#{lazyPanelKey}" layout="block">
+        <h:panelGroup id="entityDetailHeavyLazySection_#{lazyPanelKey}" layout="block" styleClass="catalog-lazy-section">
             <ui:fragment rendered="#{not applicationBean.entityDetailHeavyPendingLoad}">
                 <ui:include src="#{lazyInclude}"/>
             </ui:fragment>
-            <h:panelGroup rendered="#{applicationBean.entityDetailHeavyPendingLoad}"
-                          layout="block"
-                          styleClass="reference-categories-lazy-loading"
-                          role="status"
-                          aria-live="polite"
-                          aria-busy="true">
-                <i class="pi pi-spin pi-spinner reference-categories-lazy-spinner" aria-hidden="true"/>
-                <span>#{msg[lazyLoadingMessageKey]}</span>
-            </h:panelGroup>
+            <ui:fragment rendered="#{applicationBean.entityDetailHeavyPendingLoad}">
+                <ui:include src="catalog-lazy-placeholder.xhtml">
+                    <ui:param name="lazyLoadingMessage" value="#{msg[lazyLoadingMessageKey]}"/>
+                </ui:include>
+            </ui:fragment>
         </h:panelGroup>
     </ui:fragment>
 </ui:composition>

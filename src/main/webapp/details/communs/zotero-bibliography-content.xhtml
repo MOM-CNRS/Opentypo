@@ -3,6 +3,15 @@
                 xmlns:ui="http://xmlns.jcp.org/jsf/facelets">
 
     <div class="reference-bibliographie-subsection">
+        <h:panelGroup layout="block" styleClass="zotero-library-intro" rendered="#{not empty applicationBean.zoteroGroupLibraryUrl}">
+            <h:outputLink value="#{applicationBean.zoteroGroupLibraryUrl}"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          styleClass="concept-value-external-link">
+                Bibliothèque Zotero du projet (groupe partagé)
+                <i class="pi pi-external-link concept-value-external-link-icon" aria-hidden="true"/>
+            </h:outputLink>
+        </h:panelGroup>
         <div class="zotero-bib-html type-detail-prose-block">
             <h:outputText value="#{applicationBean.zoteroBibliographyHtml}"
                           escape="false"

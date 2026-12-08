@@ -16,26 +16,14 @@
                     <div class="concept-info-grid">
                         <div class="concept-info-item concept-info-item-full type-detail-prose-block">
                             <div class="concept-info-value concept-info-description">
-                                <ui:fragment rendered="#{applicationBean.showFieldWithValue(applicationBean.zoteroBibliographyKeyList)}">
-                                <p class="zotero-library-intro">
-                                    <h:outputLink value="#{applicationBean.zoteroGroupLibraryUrl}"
-                                                  target="_blank"
-                                                  rel="noopener noreferrer"
-                                                  styleClass="concept-value-external-link">
-                                        Bibliothèque Zotero du projet (groupe partagé)
-                                        <i class="pi pi-external-link concept-value-external-link-icon" aria-hidden="true"/>
-                                    </h:outputLink>
-                                </p>
-
                                 <ui:fragment rendered="#{applicationBean.hasZoteroBibliographyKeys()}">
                                     <ui:include src="../../commun/zotero-bibliography-lazy.xhtml">
                                         <ui:param name="lazyInclude" value="/details/communs/zotero-bibliography-content.xhtml"/>
                                         <ui:param name="lazyLoadingMessageKey" value="reference.bibliography.zotero.loading"/>
                                         <ui:param name="lazyPanelKey" value="typeZotero"/>
                                         <ui:param name="lazyInsideParentForm" value="true"/>
-                                        <ui:param name="lazyAutoRun" value="#{applicationBean.zoteroBibliographyPendingLoad and (applicationBean.isShowTypePanel() or applicationBean.isShowGroupePanel() or applicationBean.isShowSeriePanel())}"/>
+                                        <ui:param name="lazyAutoRun" value="#{applicationBean.zoteroBibliographyPendingLoad and (applicationBean.isShowTypePanel() or applicationBean.isShowGroupePanel() or applicationBean.isShowSeriePanel() or applicationBean.showCategoryPanel or applicationBean.showReferencePanel)}"/>
                                     </ui:include>
-                                </ui:fragment>
                                 </ui:fragment>
 
                                 <ui:fragment rendered="#{applicationBean.showFieldWithValue(applicationBean.selectedEntity.bibliographie)}">

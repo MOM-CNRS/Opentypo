@@ -2118,12 +2118,14 @@ public class ApplicationBean implements Serializable {
             return;
         }
         String typeCode = resolveEntityTypeCodeWithLookup(entityId, fallback);
+        // Rubriques typologiques (FULL) : 2e requête AJAX pour GROUPE/SERIE/TYPE — jamais au 1er paint.
+        boolean heavyPending = needsHeavyDetailLazyLoad(typeCode);
         entityDetailHeavyPendingLoad = false;
 
         if (shouldUseCatalogShell(typeCode)) {
-            // Shell léger (sans enfants) : 1 requête SQL rapide ; listes + arbre enrichis via autoRun lazy.
+            // Shell léger uniquement (sans enfants, sans full) ; enfants + heavy via autoRun lazy.
             boolean includeChildrenInShell = false;
-            boolean includeFullEntity = needsHeavyDetailLazyLoad(typeCode);
+            boolean includeFullEntity = false;
             if (isCatalogNavigationCacheEnabled()) {
                 Optional<EntityCatalogContext> cached =
                         catalogNavigationCache().get(entityId, includeChildrenInShell, includeFullEntity);
@@ -2132,8 +2134,9 @@ public class ApplicationBean implements Serializable {
                         log.debug("Navigation catalogue cache hit id={} type={} enfants={} full={}",
                                 entityId, typeCode, includeChildrenInShell, includeFullEntity);
                     }
-                    applyCatalogContext(cached.get(), shouldDeferChildrenListLoad(cached.get()));
-                    entityDetailHeavyPendingLoad = false;
+                    // Shell = jamais d'enfants dans le 1er paint pour les types à liste.
+                    applyCatalogContext(cached.get(), isLazyChildrenListType(typeCode));
+                    entityDetailHeavyPendingLoad = heavyPending;
                     return;
                 }
             }
@@ -2149,8 +2152,8 @@ public class ApplicationBean implements Serializable {
                             entityId, typeCode, includeChildrenInShell, includeFullEntity,
                             (System.nanoTime() - loadStartNs) / 1_000_000);
                 }
-                applyCatalogContext(shell.get(), shouldDeferChildrenListLoad(shell.get()));
-                entityDetailHeavyPendingLoad = false;
+                applyCatalogContext(shell.get(), isLazyChildrenListType(typeCode));
+                entityDetailHeavyPendingLoad = heavyPending;
                 return;
             }
         }
@@ -2160,11 +2163,13 @@ public class ApplicationBean implements Serializable {
         Optional<EntityCatalogContext> context = entityCatalogContextService.load(entityId, false);
         if (context.isPresent()) {
             applyCatalogContext(context.get(), deferListLoad);
+            // Contexte legacy déjà dense : pas de 2e full.
             entityDetailHeavyPendingLoad = false;
             return;
         }
         Entity loaded = loadEntityForCatalogDetail(entityId, fallback);
         applyCatalogEntityFallback(loaded);
+        entityDetailHeavyPendingLoad = false;
     }
 
     private static boolean shouldUseCatalogShell(String typeCode) {
@@ -2204,7 +2209,12 @@ public class ApplicationBean implements Serializable {
     }
 
     /** Cible AJAX minimale au clic arbre (fil d'Ariane + panneau actif, sans dialogs). */
+    /**
+     * 1er paint navigation arbre : fil d'Ariane + fiche (identité + placeholders lazy) + fragment arbre.
+     * Listes enfants / rubriques FULL / Zotero partent en remoteCommand autoRun.
+     */
     public String getCatalogTreeNavigationAjaxUpdate() {
+        // Identité + placeholders lazy dans le panneau actif ; listes/FULL/Zotero en remoteCommand.
         return ":catalogBreadCrumb :catalogActiveDetailPanel :catalogDetailMeta :treeLoadChildrenFragment";
     }
 
@@ -2303,17 +2313,6 @@ public class ApplicationBean implements Serializable {
                 || EntityConstants.ENTITY_TYPE_SERIES.equals(typeCode);
     }
 
-    /** Liste enfants absente du contexte shell → chargement différé (2e requête AJAX). */
-    private static boolean shouldDeferChildrenListLoad(EntityCatalogContext context) {
-        if (context == null || context.entity() == null) {
-            return false;
-        }
-        if (!isLazyChildrenListEntity(context.entity())) {
-            return false;
-        }
-        return context.children() == null || context.children().isEmpty();
-    }
-
     private static boolean isLazyChildrenListEntity(Entity entity) {
         if (entity == null || entity.getEntityType() == null) {
             return false;
@@ -2344,15 +2343,16 @@ public class ApplicationBean implements Serializable {
         if (entity.getId() != null) {
             childrenByParentId.put(entity.getId(), new ArrayList<>(childs));
         }
-        TreeBean treeBean = getTreeBean();
-        boolean treeAlreadyAligned = treeBean != null && treeBean.isEntityAlreadySelected(entity.getId());
-        if (!treeAlreadyAligned && breadCrumbElements != null && breadCrumbElements.size() > 1) {
-            preloadTreeChildrenCache(breadCrumbElements);
-        }
+        // Ne pas précharger le batch enfants arbre ici : ça allonge le 1er paint.
+        // L'arbre se complète via treeLoadChildrenFragment / expand lazy.
         this.entityChildrenPendingLoad = deferChildren && isLazyChildrenPanelForEntity(entity);
         this.catalogChildrenOrderKnown = !deferChildren && !childs.isEmpty();
         if (!deferChildren) {
             resetCatalogListPagination(entity);
+        } else {
+            // Pagination sera reset au retour de loadEntityChildrenLazy.
+            childs = new ArrayList<>();
+            childParentIds = new HashMap<>();
         }
         prepareZoteroLazyLoad(entity);
         routePanelForEntityType(entity);
@@ -2446,7 +2446,10 @@ public class ApplicationBean implements Serializable {
                 && isLazyChildrenPanelForEntity(entity);
         this.entityDetailHeavyPendingLoad = false;
         this.catalogChildrenOrderKnown = false;
-        preloadTreeChildrenCache(breadCrumbElements);
+        if (entityChildrenPendingLoad) {
+            childs = new ArrayList<>();
+            childParentIds = new HashMap<>();
+        }
         prepareZoteroLazyLoad(entity);
         routePanelForEntityType(entity);
         finalizeCatalogNavigation(entity);
@@ -3383,12 +3386,11 @@ public class ApplicationBean implements Serializable {
     /**
      * Fragment HTML (XHTML) renvoyé par l'API Zotero ({@code format=bib}) pour les items liés.
      */
+    /**
+     * HTML bibliographie Zotero — lecture cache uniquement (jamais d'HTTP depuis un getter JSF).
+     */
     public String getZoteroBibliographyHtml() {
-        if (selectedEntity == null || zoteroApiService == null || zoteroBibliographyPendingLoad) {
-            return "";
-        }
-        List<String> keys = zoteroApiService.parseItemKeysJson(selectedEntity.getZoteroItemKeys());
-        if (keys.isEmpty()) {
+        if (zoteroBibliographyPendingLoad || selectedEntity == null) {
             return "";
         }
         Long entityId = selectedEntity.getId();
@@ -3399,6 +3401,9 @@ public class ApplicationBean implements Serializable {
     }
 
     public String getZoteroGroupLibraryUrl() {
+        if (zoteroBibliographyPendingLoad) {
+            return "";
+        }
         if (zoteroApiService == null) {
             return "https://www.zotero.org/groups/6519271";
         }
@@ -3412,6 +3417,7 @@ public class ApplicationBean implements Serializable {
         return "https://www.zotero.org/groups/" + gid;
     }
 
+    /** Clés Zotero (parse local JSON metadata — pas d'appel API). */
     public List<String> getZoteroBibliographyKeyList() {
         if (selectedEntity == null || zoteroApiService == null) {
             return List.of();
@@ -3419,13 +3425,11 @@ public class ApplicationBean implements Serializable {
         return zoteroApiService.parseItemKeysJson(selectedEntity.getZoteroItemKeys());
     }
 
-    /** Libellés des références Zotero liées (pour affichage en puces sur la fiche). */
+    /**
+     * Libellés Zotero — cache uniquement (rempli par {@link #loadZoteroBibliographyLazy()}).
+     */
     public List<ZoteroSearchHit> getZoteroBibliographyDisplayHits() {
-        if (selectedEntity == null || zoteroApiService == null || zoteroBibliographyPendingLoad) {
-            return List.of();
-        }
-        List<String> keys = zoteroApiService.parseItemKeysJson(selectedEntity.getZoteroItemKeys());
-        if (keys.isEmpty()) {
+        if (zoteroBibliographyPendingLoad || selectedEntity == null) {
             return List.of();
         }
         Long entityId = selectedEntity.getId();

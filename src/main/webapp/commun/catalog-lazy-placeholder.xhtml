@@ -1,0 +1,22 @@
+<ui:composition xmlns="http://www.w3.org/1999/xhtml"
+                xmlns:h="http://xmlns.jcp.org/jsf/html"
+                xmlns:ui="http://xmlns.jcp.org/jsf/facelets">
+
+    <h:panelGroup layout="block"
+                  styleClass="catalog-lazy-placeholder"
+                  role="status"
+                  aria-live="polite"
+                  aria-busy="true">
+        <div class="catalog-lazy-placeholder-inner">
+            <div class="catalog-lazy-placeholder-pulse" aria-hidden="true">
+                <span class="catalog-lazy-placeholder-bar catalog-lazy-placeholder-bar--lg"/>
+                <span class="catalog-lazy-placeholder-bar catalog-lazy-placeholder-bar--md"/>
+                <span class="catalog-lazy-placeholder-bar catalog-lazy-placeholder-bar--sm"/>
+            </div>
+            <div class="catalog-lazy-placeholder-meta">
+                <i class="pi pi-spin pi-spinner catalog-lazy-placeholder-spinner" aria-hidden="true"/>
+                <span class="catalog-lazy-placeholder-label">#{lazyLoadingMessage}</span>
+            </div>
+        </div>
+    </h:panelGroup>
+</ui:composition>

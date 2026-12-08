@@ -4,26 +4,22 @@
 
     <ui:fragment rendered="#{!entityUpdateBean.editingEntity}">
         <ui:fragment rendered="#{lazyInsideParentForm ne true and lazyInsideParentForm ne 'true'}">
-            <h:form id="zoteroBibliographyLazyForm_#{lazyPanelKey}" styleClass="zotero-bibliography-lazy-form">
+            <h:form id="zoteroBibliographyLazyForm_#{lazyPanelKey}" styleClass="zotero-bibliography-lazy-form catalog-lazy-remote-form">
                 <ui:include src="zotero-bibliography-lazy-remote.xhtml"/>
             </h:form>
         </ui:fragment>
         <ui:fragment rendered="#{lazyInsideParentForm eq true or lazyInsideParentForm eq 'true'}">
             <ui:include src="zotero-bibliography-lazy-remote.xhtml"/>
         </ui:fragment>
-        <h:panelGroup id="zoteroBibliographyLazySection_#{lazyPanelKey}" layout="block">
+        <h:panelGroup id="zoteroBibliographyLazySection_#{lazyPanelKey}" layout="block" styleClass="catalog-lazy-section">
             <ui:fragment rendered="#{not applicationBean.zoteroBibliographyPendingLoad}">
                 <ui:include src="#{lazyInclude}"/>
             </ui:fragment>
-            <h:panelGroup rendered="#{applicationBean.zoteroBibliographyPendingLoad}"
-                          layout="block"
-                          styleClass="reference-categories-lazy-loading"
-                          role="status"
-                          aria-live="polite"
-                          aria-busy="true">
-                <i class="pi pi-spin pi-spinner reference-categories-lazy-spinner" aria-hidden="true"/>
-                <span>#{msg[lazyLoadingMessageKey]}</span>
-            </h:panelGroup>
+            <ui:fragment rendered="#{applicationBean.zoteroBibliographyPendingLoad}">
+                <ui:include src="catalog-lazy-placeholder.xhtml">
+                    <ui:param name="lazyLoadingMessage" value="#{msg[lazyLoadingMessageKey]}"/>
+                </ui:include>
+            </ui:fragment>
         </h:panelGroup>
     </ui:fragment>
 </ui:composition>
