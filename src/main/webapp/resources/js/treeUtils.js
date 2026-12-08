@@ -1,4 +1,19 @@
 /**
+ * Active/désactive l'arbre catalogue sans re-rendu JSF au passage consultation ↔ modification.
+ */
+window.setCatalogTreeEditMode = function (disabled) {
+    var panel = document.getElementById('leftTreePanel');
+    if (!panel || !panel.classList) {
+        return;
+    }
+    if (disabled) {
+        panel.classList.add('left-tree-disabled');
+    } else {
+        panel.classList.remove('left-tree-disabled');
+    }
+};
+
+/**
  * Fonction pour sélectionner le nœud dans l'arbre après mise à jour
  */
 function selectTreeNodeAfterUpdate() {

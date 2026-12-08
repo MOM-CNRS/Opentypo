@@ -51,10 +51,10 @@
                                             icon="pi pi-file-edit"
                                             action="#{entityUpdateBean.startEditing()}"
                                             process="@this"
-                                            update=":contentPanels :leftTreePanel :searchSectionWrapper"
+                                            update=":contentPanels :searchSectionWrapper"
                                             rendered="#{typeBean.canManageTypeActions(applicationBean)}"
                                             onstart="if(typeof showLoading==='function') showLoading('#{msg['group.edit.loadingForm']}', 'spinner');"
-                                            oncomplete="setTimeout(function(){ if(typeof hideLoading==='function') hideLoading(); window.scrollTo({ top: 0, behavior: 'smooth' }); }, 300);"
+                                            oncomplete="if(typeof setCatalogTreeEditMode==='function') setCatalogTreeEditMode(true); setTimeout(function(){ if(typeof hideLoading==='function') hideLoading(); window.scrollTo({ top: 0, behavior: 'smooth' }); }, 300);"
                                             onerror="if(typeof hideLoading==='function') hideLoading();"/>
                                 <p:separator />
                                 <p:menuitem value="#{msg['type.action.delete.title']}"

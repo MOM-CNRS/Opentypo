@@ -88,7 +88,8 @@
                                                         icon="pi pi-file-edit"
                                                         action="#{entityUpdateBean.startEditing()}"
                                                         process="@this"
-                                                        update=":centerContent :searchSectionWrapper"
+                                                        update=":contentPanels :searchSectionWrapper"
+                                                        oncomplete="if(typeof setCatalogTreeEditMode==='function') setCatalogTreeEditMode(true);"
                                                         rendered="#{referenceBean.canEditReference(applicationBean)}"/>
                                             <p:separator rendered="#{referenceBean.canDeleteReference(applicationBean) and (loginBean.currentUser != null or referenceBean.canEditReference(applicationBean) or referenceBean.canImportTypology(applicationBean))}"/>
                                             <p:menuitem value="#{msg['common.delete']}"

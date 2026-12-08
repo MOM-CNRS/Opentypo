@@ -41,10 +41,10 @@
                                                     icon="pi pi-file-edit"
                                                     action="#{entityUpdateBean.startEditing()}"
                                                     process="@this"
-                                                    update=":centerContent :searchSectionWrapper"
+                                                    update=":contentPanels :searchSectionWrapper"
                                                     rendered="#{categoryBean.canEditCategory()}"
                                                     onstart="if(typeof showLoading==='function') showLoading('#{msg['common.loading']}', 'spinner');"
-                                                    oncomplete="if(typeof hideLoading==='function') hideLoading();"
+                                                    oncomplete="if(typeof setCatalogTreeEditMode==='function') setCatalogTreeEditMode(true); if(typeof hideLoading==='function') hideLoading();"
                                                     onerror="if(typeof forceHideLoading==='function') forceHideLoading();"/>
                                         <p:separator rendered="#{categoryBean.canDeleteCategory() and (loginBean.currentUser != null or categoryBean.canEditCategory())}"/>
                                         <p:menuitem value="#{msg['common.delete']}"

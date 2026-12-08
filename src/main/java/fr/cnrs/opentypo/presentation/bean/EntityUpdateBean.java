@@ -197,6 +197,8 @@ public class EntityUpdateBean implements Serializable {
     private String newImageUrlInput;
     /** Auteurs scientifiques disponibles (groupe, série, type). */
     private List<AuteurScientifique> availableScientificAuthors = new ArrayList<>();
+    /** Évite un findAll auteurs à chaque ouverture de l'éditeur (groupe/série/type). */
+    private boolean availableScientificAuthorsLoaded;
     /** Auteurs scientifiques sélectionnés (IDs, groupe, série, type). */
     private List<Long> selectedScientificAuthorIds = new ArrayList<>();
     /** Emplacements pour fichiers en attente (stockage serveur à la validation uniquement) */
@@ -378,15 +380,7 @@ public class EntityUpdateBean implements Serializable {
         zoteroPendingKey = null;
         zoteroAutocompleteLabelCache.clear();
         zoteroBibliographieSearchConfigMissing = false;
-        zoteroAttachedItems = new ArrayList<>();
-        if (zoteroApiService != null && entity.getZoteroItemKeys() != null) {
-            List<String> zk = zoteroApiService.parseItemKeysJson(entity.getZoteroItemKeys());
-            if (!zk.isEmpty()) {
-                zoteroAttachedItems = zoteroApiService.resolveLabels(zk).stream()
-                        .map(h -> new ZoteroAttachedLine(h.getKey(), h.getLabel()))
-                        .collect(Collectors.toCollection(ArrayList::new));
-            }
-        }
+        zoteroAttachedItems = loadZoteroAttachedItemsForEdit(entity);
         commentaire = entity.getMetadataCommentaire() == null ? "" : entity.getMetadataCommentaire();
 
         List<ReferenceOpentheso> airesSrc = entity.getAiresCirculation();
@@ -548,8 +542,12 @@ public class EntityUpdateBean implements Serializable {
                     .collect(Collectors.toList());
         }
 
-        // Charger les images existantes (via repository pour éviter LazyInitializationException)
-        if (imageRepository != null && entity.getId() != null) {
+        Long entityTypeId = entity.getEntityType() != null ? entity.getEntityType().getId() : null;
+        String entityTypeCode = entity.getEntityType() != null ? entity.getEntityType().getCode() : null;
+
+        // Images : UI limitée au référentiel (1) et au type (5)
+        if (imageRepository != null && entity.getId() != null
+                && (Objects.equals(entityTypeId, 1L) || Objects.equals(entityTypeId, 5L))) {
             List<Image> images = imageRepository.findByEntity_Id(entity.getId());
             editingImages = images != null
                     ? images.stream()
@@ -573,7 +571,14 @@ public class EntityUpdateBean implements Serializable {
         uploadedFileUrlToHash = new HashMap<>();
         removedImageUrlsToDeleteOnSave = new ArrayList<>();
 
-        initHabilitationsAssignedIds(entity.getId());
+        // Habilitations : UI groupe uniquement
+        if (Objects.equals(entityTypeId, 3L) && canManageGroupHabilitations()) {
+            initHabilitationsAssignedIds(entity.getId());
+        } else {
+            assignedRedacteurIds = new ArrayList<>();
+            assignedValidateurIds = new ArrayList<>();
+            assignedRelecteurIds = new ArrayList<>();
+        }
         updateAvailableTmpLanguagesForLabel();
         updateAvailableTmpLanguagesForDefinition();
 
@@ -592,31 +597,13 @@ public class EntityUpdateBean implements Serializable {
                     ? "" : availableTmpLanguagesForLabel.stream().findFirst().get().getCode();
         }
 
-        if (entity.getEntityType().getId() == 6) {
+        if (Objects.equals(entityTypeId, 6L)) {
             collectionBean.initEditingGestionnairesPickList(entity);
-        } else if (entity.getEntityType().getId() == 1) {
+        } else if (Objects.equals(entityTypeId, 1L)) {
             referenceBean.initEditingGestionnairesPickListForEdit(entity.getId());
         }
 
-        if (auteurScientifiqueRepository != null) {
-            availableScientificAuthors = auteurScientifiqueRepository.findAllByOrderByNomAscPrenomAsc();
-        } else {
-            availableScientificAuthors = new ArrayList<>();
-        }
-        if (entity.getEntityType() != null && supportsScientificAuthors(entity.getEntityType().getCode())) {
-            Entity loaded = entityRepository.findById(entity.getId()).orElse(entity);
-            if (loaded.getAuteursScientifiques() != null) {
-                selectedScientificAuthorIds = loaded.getAuteursScientifiques().stream()
-                        .filter(Objects::nonNull)
-                        .map(AuteurScientifique::getId)
-                        .filter(Objects::nonNull)
-                        .collect(Collectors.toCollection(ArrayList::new));
-            } else {
-                selectedScientificAuthorIds = new ArrayList<>();
-            }
-        } else {
-            selectedScientificAuthorIds = new ArrayList<>();
-        }
+        loadScientificAuthorsForEdit(entity, entityTypeCode);
     }
 
     public void resetCategoryDialogForm() {
@@ -703,7 +690,7 @@ public class EntityUpdateBean implements Serializable {
         editingImages = new ArrayList<>();
         initialEditingImageUrlKeys = new HashSet<>();
         newImageUrlInput = null;
-        availableScientificAuthors = new ArrayList<>();
+        // Ne pas vider le cache session availableScientificAuthors (réutilisé entre éditions).
         selectedScientificAuthorIds = new ArrayList<>();
         pendingFileSlots = new ArrayList<>();
         for (int i = 0; i < 10; i++) pendingFileSlots.add(new PendingFileSlot());
@@ -2286,6 +2273,81 @@ public class EntityUpdateBean implements Serializable {
         return EntityConstants.ENTITY_TYPE_GROUP.equals(typeCode)
                 || EntityConstants.ENTITY_TYPE_SERIES.equals(typeCode)
                 || EntityConstants.ENTITY_TYPE_TYPE.equals(typeCode);
+    }
+
+    /**
+     * Réutilise le cache consultation Zotero si disponible ; sinon clés brutes (pas d'HTTP bloquant).
+     */
+    private List<ZoteroAttachedLine> loadZoteroAttachedItemsForEdit(Entity entity) {
+        List<ZoteroAttachedLine> items = new ArrayList<>();
+        if (entity == null || zoteroApiService == null || !StringUtils.hasText(entity.getZoteroItemKeys())) {
+            return items;
+        }
+        List<String> keys = zoteroApiService.parseItemKeysJson(entity.getZoteroItemKeys());
+        if (keys.isEmpty()) {
+            return items;
+        }
+        Map<String, String> labelByKey = new HashMap<>();
+        if (applicationBean != null
+                && entity.getId() != null
+                && entity.getId().equals(applicationBean.getSelectedEntity() != null
+                        ? applicationBean.getSelectedEntity().getId() : null)) {
+            List<ZoteroSearchHit> cachedHits = applicationBean.getZoteroBibliographyDisplayHits();
+            if (cachedHits != null) {
+                for (ZoteroSearchHit hit : cachedHits) {
+                    if (hit != null && StringUtils.hasText(hit.getKey())) {
+                        labelByKey.put(hit.getKey(), StringUtils.hasText(hit.getLabel()) ? hit.getLabel() : hit.getKey());
+                    }
+                }
+            }
+        }
+        for (String key : keys) {
+            if (!StringUtils.hasText(key)) {
+                continue;
+            }
+            items.add(new ZoteroAttachedLine(key, labelByKey.getOrDefault(key, key)));
+        }
+        return items;
+    }
+
+    /**
+     * Charge la liste des auteurs scientifiques uniquement pour groupe/série/type,
+     * avec cache session pour éviter un {@code findAll} à chaque ouverture.
+     */
+    private void loadScientificAuthorsForEdit(Entity entity, String entityTypeCode) {
+        if (!supportsScientificAuthors(entityTypeCode)) {
+            // Ne pas vider le cache session availableScientificAuthors.
+            selectedScientificAuthorIds = new ArrayList<>();
+            return;
+        }
+        ensureAvailableScientificAuthorsLoaded();
+        if (entity.getAuteursScientifiques() != null) {
+            selectedScientificAuthorIds = entity.getAuteursScientifiques().stream()
+                    .filter(Objects::nonNull)
+                    .map(AuteurScientifique::getId)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toCollection(ArrayList::new));
+        } else {
+            selectedScientificAuthorIds = new ArrayList<>();
+        }
+    }
+
+    private void ensureAvailableScientificAuthorsLoaded() {
+        if (availableScientificAuthorsLoaded) {
+            return;
+        }
+        if (auteurScientifiqueRepository != null) {
+            availableScientificAuthors = auteurScientifiqueRepository.findAllByOrderByNomAscPrenomAsc();
+        } else {
+            availableScientificAuthors = new ArrayList<>();
+        }
+        availableScientificAuthorsLoaded = true;
+    }
+
+    /** Invalide le cache session des auteurs scientifiques (après CRUD auteurs). */
+    public void invalidateAvailableScientificAuthorsCache() {
+        availableScientificAuthors = new ArrayList<>();
+        availableScientificAuthorsLoaded = false;
     }
 
     private List<AuteurScientifique> resolveSelectedScientificAuthors() {

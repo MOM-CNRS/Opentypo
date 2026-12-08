@@ -56,7 +56,7 @@
                                      ajax="true"
                                      update="#{confirmSaveBean.updateIds}"
                                      styleClass="reference-confirm-btn reference-confirm-btn-validate"
-                                     oncomplete="if(!args.validationFailed){ PF('confirmSaveDialog').hide(); if(typeof window.scrollToTopAll==='function') window.scrollToTopAll(); } if(typeof forceHideLoading==='function') forceHideLoading();"
+                                     oncomplete="if(!args.validationFailed){ PF('confirmSaveDialog').hide(); if(typeof setCatalogTreeEditMode==='function') setCatalogTreeEditMode(false); if(typeof window.scrollToTopAll==='function') window.scrollToTopAll(); } if(typeof forceHideLoading==='function') forceHideLoading();"
                                      onerror="if(typeof forceHideLoading==='function') forceHideLoading();"/>
                 </div>
             </h:form>

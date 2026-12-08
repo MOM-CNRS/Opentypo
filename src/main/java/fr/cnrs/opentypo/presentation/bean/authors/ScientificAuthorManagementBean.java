@@ -6,6 +6,7 @@ import fr.cnrs.opentypo.domain.entity.AuteurScientifique;
 import fr.cnrs.opentypo.domain.entity.Utilisateur;
 import fr.cnrs.opentypo.infrastructure.persistence.AuteurScientifiqueRepository;
 import fr.cnrs.opentypo.infrastructure.persistence.UserPermissionRepository;
+import fr.cnrs.opentypo.presentation.bean.EntityUpdateBean;
 import fr.cnrs.opentypo.presentation.bean.LoginBean;
 import fr.cnrs.opentypo.presentation.bean.NotificationBean;
 import fr.cnrs.opentypo.presentation.i18n.JsfMessages;
@@ -43,6 +44,9 @@ public class ScientificAuthorManagementBean implements Serializable {
 
     @Inject
     private NotificationBean notificationBean;
+
+    @Inject
+    private EntityUpdateBean entityUpdateBean;
 
     private List<AuteurScientifique> allAuthors = new ArrayList<>();
     private List<AuteurScientifique> filteredAuthors = new ArrayList<>();
@@ -258,6 +262,9 @@ public class ScientificAuthorManagementBean implements Serializable {
 
     private void reloadAuthors() {
         allAuthors = auteurScientifiqueRepository.findAllByOrderByNomAscPrenomAsc();
+        if (entityUpdateBean != null) {
+            entityUpdateBean.invalidateAvailableScientificAuthorsCache();
+        }
         applyFilter();
     }
 

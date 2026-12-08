@@ -78,8 +78,8 @@
         <p:remoteCommand name="modifierCancelCommand"
                         action="#{entityUpdateBean.cancelEditingGroupe()}"
                         process="@this"
-                        update=":contentPanels :leftTreePanel :searchSectionWrapper :growl"
-                        oncomplete="window.scrollTo({ top: 0, behavior: 'smooth' });"
+                        update=":contentPanels :searchSectionWrapper :growl"
+                        oncomplete="if(typeof setCatalogTreeEditMode==='function') setCatalogTreeEditMode(false); window.scrollTo({ top: 0, behavior: 'smooth' });"
                         immediate="true"/>
         <p:remoteCommand name="modifierPrepareSaveCommand"
                         action="#{confirmSaveBean.prepareSaveForSelectedEntity()}"
