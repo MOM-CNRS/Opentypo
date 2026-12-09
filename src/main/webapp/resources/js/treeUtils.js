@@ -15,8 +15,14 @@ window.setCatalogTreeEditMode = function (disabled) {
 
 /**
  * Fonction pour sélectionner le nœud dans l'arbre après mise à jour
+ * (injecte aussi le fragment enfants si la navigation liste n'a pas re-rendu leftTreePanel).
  */
 function selectTreeNodeAfterUpdate() {
+    var selInp = document.querySelector('[id$=treeEntityId]');
+    var selEid = selInp ? selInp.value : null;
+    if (typeof injectTreeChildrenFragment === 'function' && selEid) {
+        injectTreeChildrenFragment(selEid);
+    }
     setTimeout(function() {
         if (typeof PF !== 'undefined' && PF('treeWidget')) {
             var tree = PF('treeWidget');

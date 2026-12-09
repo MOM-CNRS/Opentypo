@@ -510,6 +510,15 @@ public class ApplicationBean implements Serializable {
     }
 
     /**
+     * Cible AJAX au clic d'un résultat de recherche.
+     * {@code rightTreePanel}/{@code leftTreePanel} sont toujours dans le DOM
+     * (contrairement à catalogActiveDetailPanel, souvent non rendu hors fiche).
+     */
+    public String getSearchResultNavigationAjaxUpdate() {
+        return ":leftTreePanel :rightTreePanel";
+    }
+
+    /**
      * Indique si une entité est visible pour l'utilisateur actuel, selon les règles métier :
      * - Jamais d'entités avec statut REFUSED.
      * - Utilisateur non connecté : uniquement les entités avec le champ publique = true.
@@ -1431,43 +1440,20 @@ public class ApplicationBean implements Serializable {
 
     /**
      * Séries avec leurs types, filtrées par recherche (pour le panneau Groupe).
-     * Chaque série contient la liste de ses types, triés selon typesSortMode (personnalisé, A→Z, Z→A).
+     * Les types d'une série ne sont pas dans {@code childs} du groupe : chargement
+     * explicite via {@link TypeService#loadSerieTypes(Entity)} (comme avant l'optimisation batch).
      */
     public List<SerieWithTypes> getSeriesWithTypesFiltered() {
-        List<Entity> filtered = getSortedFilteredSeries();
-        if (filtered == null || filtered.isEmpty()) {
-            return new ArrayList<>();
-        }
-        List<Entity> allTypes = getChildsTypes();
-        if (allTypes == null) {
-            allTypes = new ArrayList<>();
-        }
-        boolean typesFromContext = !allTypes.isEmpty()
-                && childParentIds != null && !childParentIds.isEmpty();
-        List<SerieWithTypes> result = new ArrayList<>();
-        for (Entity serie : filtered) {
-            List<Entity> types;
-            if (typesFromContext) {
-                types = allTypes.stream()
-                        .filter(t -> serie.getId() != null && serie.getId().equals(childParentIds.get(t.getId())))
-                        .collect(Collectors.toList());
-            } else {
-                types = typeService.loadSerieTypes(serie);
-            }
-            if (types == null) {
-                types = new ArrayList<>();
-            }
-            types = sortTypesByMode(types, serie);
-            result.add(new SerieWithTypes(serie, types));
-        }
-        return result;
+        return buildSeriesWithTypes(getSortedFilteredSeries());
     }
 
     /** Tri des types selon typesSortMode (pour séries et liste directe). */
     private List<Entity> sortTypesByMode(List<Entity> types, Entity parent) {
-        if (types == null || types.isEmpty()) return new ArrayList<>(types);
-        if (typesSortMode == ListSortMode.MANUAL && parent != null && hasCustomTypesOrder()) {
-            return new ArrayList<>(types); // loadSerieTypes/loadGroupTypes déjà ordonné par display_order
+        if (types == null || types.isEmpty()) {
+            return new ArrayList<>();
+        }
+        if (typesSortMode == ListSortMode.MANUAL && parent != null && hasCustomTypesOrderForParent(parent)) {
+            return new ArrayList<>(types);
         }
         return types.stream()
                 .sorted((t1, t2) -> compareAlphaSortKeys(
@@ -1477,18 +1463,82 @@ public class ApplicationBean implements Serializable {
                 .collect(Collectors.toList());
     }
 
+    /** Ordre manuel des types pour un parent série/groupe précis. */
+    private boolean hasCustomTypesOrderForParent(Entity parent) {
+        if (parent == null || parent.getId() == null || typeService == null) {
+            return false;
+        }
+        return typeService.hasCustomTypesOrder(parent);
+    }
+
     /** Séries avec types pour la page courante (pagination) ou toutes si seriesViewAll. */
     public List<SerieWithTypes> getPaginatedSeriesWithTypes() {
-        List<SerieWithTypes> all = getSeriesWithTypesFiltered();
-        if (all.isEmpty()) return new ArrayList<>();
-        if (seriesViewAll) return new ArrayList<>(all);
-        int from = (seriesCurrentPage - 1) * SERIES_PAGE_SIZE;
-        if (from >= all.size()) {
-            seriesCurrentPage = 1;
-            from = 0;
+        List<Entity> seriesPage = seriesViewAll ? getSortedFilteredSeries() : getPaginatedSeries();
+        return buildSeriesWithTypes(seriesPage);
+    }
+
+    /**
+     * Charge les types de chaque série via JPA (fiable). Cache requête pour éviter N×EL.
+     */
+    @SuppressWarnings("unchecked")
+    private List<SerieWithTypes> buildSeriesWithTypes(List<Entity> series) {
+        if (series == null || series.isEmpty()) {
+            return new ArrayList<>();
         }
-        int to = Math.min(from + SERIES_PAGE_SIZE, all.size());
-        return all.subList(from, to);
+
+        FacesContext fc = FacesContext.getCurrentInstance();
+        String cacheKey = null;
+        if (fc != null) {
+            StringBuilder key = new StringBuilder("opentypo_seriesWithTypes_")
+                    .append(typesSortMode).append('_')
+                    .append(selectedEntity != null ? selectedEntity.getId() : "none");
+            for (Entity serie : series) {
+                key.append('_').append(serie != null ? serie.getId() : "x");
+            }
+            cacheKey = key.toString();
+            Object cached = fc.getExternalContext().getRequestMap().get(cacheKey);
+            if (cached instanceof List<?> list) {
+                return (List<SerieWithTypes>) list;
+            }
+        }
+
+        List<SerieWithTypes> result = new ArrayList<>(series.size());
+        for (Entity serie : series) {
+            if (serie == null || serie.getId() == null) {
+                result.add(new SerieWithTypes(serie, List.of()));
+                continue;
+            }
+            List<Entity> types = List.of();
+            if (typeService != null) {
+                try {
+                    types = typeService.loadSerieTypes(serie);
+                } catch (Exception ex) {
+                    log.warn("Chargement types série id={} impossible : {}", serie.getId(), ex.getMessage());
+                    types = List.of();
+                }
+            }
+            if (types == null) {
+                types = List.of();
+            }
+            types = filterTypesVisible(types);
+            result.add(new SerieWithTypes(serie, sortTypesByMode(types, serie)));
+        }
+
+        if (fc != null && cacheKey != null) {
+            fc.getExternalContext().getRequestMap().put(cacheKey, result);
+        }
+        return result;
+    }
+
+    private List<Entity> filterTypesVisible(List<Entity> candidates) {
+        if (candidates == null || candidates.isEmpty()) {
+            return new ArrayList<>();
+        }
+        return candidates.stream()
+                .filter(e -> e != null && e.getEntityType() != null
+                        && EntityConstants.ENTITY_TYPE_TYPE.equals(e.getEntityType().getCode())
+                        && isEntityVisibleInCatalogList(e, EntityConstants.ENTITY_TYPE_TYPE))
+                .collect(Collectors.toList());
     }
 
     public boolean isSeriesViewAll() { return seriesViewAll; }
@@ -2218,9 +2268,10 @@ public class ApplicationBean implements Serializable {
         return ":catalogBreadCrumb :catalogActiveDetailPanel :catalogDetailMeta :treeLoadChildrenFragment";
     }
 
-    /** Cible AJAX minimale depuis les listes / cartes catalogue. */
+    /** Cible AJAX minimale depuis les listes / cartes catalogue (même cible légère que l'arbre). */
     public String getCatalogListNavigationAjaxUpdate() {
-        return ":catalogBreadCrumb :catalogActiveDetailPanel :catalogDetailMeta :leftTreePanel";
+        // Fragment arbre au lieu de leftTreePanel entier → 1er paint typologie nettement plus rapide.
+        return ":catalogBreadCrumb :catalogActiveDetailPanel :catalogDetailMeta :treeLoadChildrenFragment";
     }
 
     /** Cible AJAX au clic sur une carte collection (accueil). */

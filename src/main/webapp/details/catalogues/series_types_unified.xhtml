@@ -86,11 +86,11 @@
                                 <article class="series-types-serie-card"
                                         style="margin-left: 20px; margin-right: 20px; margin-top: 15px">
                                     <header class="series-types-serie-header">
-                                        <p:commandLink action="#{applicationBean.showSerieById(swt.serie().id)}"
+                                        <p:commandLink action="#{applicationBean.showSerieById(swt.serie.id)}"
                                                     styleClass="series-types-serie-link"
                                                     process="@this"
                                                     update="#{applicationBean.catalogListNavigationAjaxUpdate}"
-                                                    pt:data-entity-code="#{swt.serie().code}"
+                                                    pt:data-entity-code="#{swt.serie.code}"
                                                     onclick="window.__pendingUrlCode = this.getAttribute('data-entity-code') || '';"
                                                     onstart="showLoading('#{msg['list.series.loading']}', 'spinner');"
                                                     oncomplete="setTimeout(function(){hideLoading(); if(typeof window.scrollToTopAll==='function') window.scrollToTopAll(); if(typeof selectTreeNodeAfterUpdate==='function') selectTreeNodeAfterUpdate(); if(typeof applyTreeSelectionHighlight==='function') applyTreeSelectionHighlight(); if(typeof updateBrowserUrlAfterNavigation==='function') updateBrowserUrlAfterNavigation(window.__pendingUrlCode||''); window.__pendingUrlCode=undefined;}, 0);"
@@ -99,12 +99,12 @@
                                                 <i class="pi pi-list" aria-hidden="true"/>
                                             </div>
                                             <div class="series-types-serie-heading">
-                                                <h3 class="series-types-serie-title">#{swt.serie().code}</h3>
-                                                <h:outputText value="#{applicationBean.getEntityLabelHtml(swt.serie())}"
+                                                <h3 class="series-types-serie-title">#{swt.serie.code}</h3>
+                                                <h:outputText value="#{applicationBean.getEntityLabelHtml(swt.serie)}"
                                                             escape="false"
                                                             styleClass="series-types-serie-label entity-label-html"/>
                                             </div>
-                                            <span class="series-types-serie-badge">#{swt.typesCount()} type#{swt.typesCount() gt 1 ? 's' : ''}</span>
+                                            <span class="series-types-serie-badge">#{swt.typesCount} type#{swt.typesCount gt 1 ? 's' : ''}</span>
                                             <i class="pi pi-chevron-right series-types-serie-arrow"/>
                                         </p:commandLink>
                                     </header>
@@ -118,7 +118,7 @@
                                         </button>
                                         <div class="series-types-carousel-scroll" data-serie-idx="#{status.index}">
                                             <div class="series-types-carousel-track">
-                                                <ui:repeat value="#{swt.types()}" var="type">
+                                                <ui:repeat value="#{swt.types}" var="type">
                                                     <p:commandLink action="#{applicationBean.showTypeById(type.id)}"
                                                                 styleClass="series-types-type-thumb"
                                                                 process="@this"
@@ -153,7 +153,7 @@
                                         </button>
                                     </div>
 
-                                    <ui:fragment rendered="#{empty swt.types()}">
+                                    <ui:fragment rendered="#{empty swt.types}">
                                         <p class="series-types-empty-types">
                                             <i class="pi pi-info-circle"/> Aucun type dans cette série
                                         </p>

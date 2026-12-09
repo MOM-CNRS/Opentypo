@@ -68,6 +68,14 @@
     flex-direction: column;
 }
 
+.search-results-form {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    flex: 1;
+    height: 100%;
+}
+
 .search-results-content {
     flex: 1;
     min-height: 0;
@@ -75,6 +83,162 @@
     overflow-x: hidden;
     -webkit-overflow-scrolling: touch;
     overscroll-behavior: contain;
+}
+
+/* Pagination résultats — composition verticale claire (taille + nav) */
+.search-results-pager {
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    padding: 0.55rem 0.55rem 0.6rem;
+    border-top: 1px solid var(--sr-border);
+    background: #f7f9f7;
+}
+
+.search-results-pager-sizes {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+}
+
+.search-results-pager-sizes-label {
+    font-size: 0.625rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--sr-text-muted);
+}
+
+.search-results-pager-sizes-track {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.3rem;
+}
+
+.search-results-pager-size,
+.search-results-pager-size.ui-commandlink {
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+    min-height: 2rem;
+    margin: 0 !important;
+    padding: 0.35rem 0.25rem !important;
+    border-radius: 8px !important;
+    border: 1px solid rgba(71, 98, 77, 0.16) !important;
+    background: #fff !important;
+    color: var(--sr-accent) !important;
+    text-decoration: none !important;
+    box-shadow: none !important;
+    transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease, transform 0.15s ease;
+}
+
+.search-results-pager-size-value {
+    font-size: 0.8125rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+}
+
+.search-results-pager-size:hover,
+.search-results-pager-size.ui-commandlink:hover {
+    border-color: rgba(71, 98, 77, 0.4) !important;
+    background: rgba(71, 98, 77, 0.06) !important;
+    color: var(--sr-accent) !important;
+    text-decoration: none !important;
+}
+
+.search-results-pager-size.is-active,
+.search-results-pager-size.ui-commandlink.is-active {
+    border-color: var(--sr-accent) !important;
+    background: var(--sr-accent) !important;
+    color: #fff !important;
+}
+
+.search-results-pager-size.is-active:hover,
+.search-results-pager-size.ui-commandlink.is-active:hover {
+    background: #3d5543 !important;
+    border-color: #3d5543 !important;
+    color: #fff !important;
+}
+
+.search-results-pager-nav {
+    display: grid;
+    grid-template-columns: 2.25rem minmax(0, 1fr) 2.25rem;
+    align-items: center;
+    gap: 0.35rem;
+    min-height: 2.75rem;
+    padding: 0.25rem;
+    border-radius: 10px;
+    border: 1px solid rgba(71, 98, 77, 0.14);
+    background: #fff;
+}
+
+.search-results-pager-center {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.12rem;
+    min-width: 0;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+
+.search-results-pager-page {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--color-text-primary, #333);
+    line-height: 1.2;
+}
+
+.search-results-pager-page strong {
+    font-weight: 800;
+    color: var(--sr-accent);
+}
+
+.search-results-pager-page-of {
+    margin: 0 0.15rem;
+    font-weight: 500;
+    color: var(--sr-text-muted);
+}
+
+.search-results-pager-range {
+    font-size: 0.625rem;
+    font-weight: 500;
+    color: var(--sr-text-muted);
+    line-height: 1.2;
+}
+
+.search-results-pager-btn.ui-button,
+.search-results-pager .search-results-pager-btn {
+    width: 2.25rem !important;
+    height: 2.25rem !important;
+    min-width: 2.25rem !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border-radius: 8px !important;
+    border: 1px solid transparent !important;
+    background: rgba(71, 98, 77, 0.06) !important;
+    color: var(--sr-accent) !important;
+    box-shadow: none !important;
+}
+
+.search-results-pager-btn .ui-button-icon-left {
+    margin: 0 !important;
+    font-size: 0.8rem !important;
+}
+
+.search-results-pager-btn.ui-button:hover:not(.ui-state-disabled),
+.search-results-pager .search-results-pager-btn:hover:not(.ui-state-disabled) {
+    background: rgba(71, 98, 77, 0.12) !important;
+    border-color: rgba(71, 98, 77, 0.18) !important;
+}
+
+.search-results-pager-btn.ui-state-disabled,
+.search-results-pager .search-results-pager-btn.ui-state-disabled {
+    opacity: 0.32;
+    background: rgba(71, 98, 77, 0.04) !important;
 }
 
 /* Ligne entière cliquable */

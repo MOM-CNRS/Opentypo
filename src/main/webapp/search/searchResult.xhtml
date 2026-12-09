@@ -7,41 +7,106 @@
 
     <h:panelGroup id="searchResultsPanel" layout="block" styleClass="search-results-panel">
         <ui:fragment rendered="#{searchBean.hasSearchResults()}">
-            <div class="search-results-header">
-                <span class="search-results-header-badge">#{searchBean.searchResultsCount}</span>
-                <h3 class="search-results-title">#{msg['search.results.title']}</h3>
-                <p class="search-results-subtitle">
-                    #{searchBean.searchResultsCount == 1 ? msg['search.results.singularSuffix'] : msg['search.results.pluralSuffix']}
-                </p>
-            </div>
-
-            <div class="search-results-list" role="list" aria-label="#{msg['search.results.title']}">
-                <div class="search-results-content">
-                    <ui:repeat value="#{searchBean.searchResults}" var="result">
-                        <p:commandLink action="#{searchBean.showEntityDetail(result)}"
-                                       process="@this"
-                                       update="@all"
-                                       pt:data-entity-code="#{result.code}"
-                                       onclick="window.__pendingUrlCode = this.getAttribute('data-entity-code') || '';"
-                                       styleClass="search-results-item-link"
-                                       title="#{applicationBean.getEntityLabelPlainText(result)}"
-                                       role="listitem"
-                                       onstart="showLoading('#{msg['common.loading']}', 'spinner');"
-                                       oncomplete="setTimeout(function(){hideLoading(); if(typeof window.scrollToTopAll==='function') window.scrollToTopAll(); if(typeof updateBrowserUrlAfterNavigation==='function') updateBrowserUrlAfterNavigation(window.__pendingUrlCode||''); window.__pendingUrlCode=undefined;}, 500);"
-                                       onerror="forceHideLoading();">
-                            <span class="search-results-item-meta">
-                                <i class="#{searchBean.getEntityIcon(result)} search-results-type-icon" aria-hidden="true"/>
-                                <span class="search-results-type-text">#{searchBean.getEntityTypeLabel(result)}</span>
-                                <span class="search-results-meta-sep" aria-hidden="true">·</span>
-                                <code class="search-results-code">#{result.code}</code>
-                            </span>
-                            <h:outputText value="#{applicationBean.getEntityLabelHtml(result)}"
-                                          escape="false"
-                                          styleClass="search-results-item-label entity-label-html"/>
-                        </p:commandLink>
-                    </ui:repeat>
+            <h:form id="searchResultsForm" styleClass="search-results-form">
+                <div class="search-results-header">
+                    <span class="search-results-header-badge">#{searchBean.searchResultsCount}</span>
+                    <h3 class="search-results-title">#{msg['search.results.title']}</h3>
+                    <p class="search-results-subtitle">
+                        <ui:fragment rendered="#{searchBean.searchResultsCount le searchBean.searchResultsPageSize}">
+                            #{searchBean.searchResultsCount == 1 ? msg['search.results.singularSuffix'] : msg['search.results.pluralSuffix']}
+                        </ui:fragment>
+                        <ui:fragment rendered="#{searchBean.searchResultsCount gt searchBean.searchResultsPageSize}">
+                            #{msg['search.results.showing']}
+                            #{searchBean.searchResultsPageFrom}–#{searchBean.searchResultsPageTo}
+                            #{msg['search.results.of']}
+                            #{searchBean.searchResultsCount}
+                        </ui:fragment>
+                    </p>
                 </div>
-            </div>
+
+                <div class="search-results-list" role="list" aria-label="#{msg['search.results.title']}">
+                    <h:panelGroup id="searchResultsContent" layout="block" styleClass="search-results-content">
+                        <ui:repeat value="#{searchBean.paginatedSearchResults}" var="result">
+                            <p:commandLink action="#{searchBean.showPendingSearchResult}"
+                                           process="@this"
+                                           update="#{applicationBean.searchResultNavigationAjaxUpdate}"
+                                           pt:data-entity-code="#{result.code}"
+                                           onclick="window.__pendingUrlCode = this.getAttribute('data-entity-code') || '';"
+                                           styleClass="search-results-item-link"
+                                           title="#{applicationBean.getEntityLabelPlainText(result)}"
+                                           role="listitem"
+                                           onstart="var w=document.getElementById('contentPanelsWrapper'); if(w){w.classList.add('catalog-detail-nav-loading');}"
+                                           oncomplete="setTimeout(function(){ var w=document.getElementById('contentPanelsWrapper'); if(w){w.classList.remove('catalog-detail-nav-loading');} if(typeof reconcileCatalogLayoutAfterNavigation==='function') reconcileCatalogLayoutAfterNavigation(); if(typeof ensureRootTogglerVisible==='function') ensureRootTogglerVisible(); if(typeof window.scrollToTopAll==='function') window.scrollToTopAll(); if(typeof selectTreeNodeAfterUpdate==='function') selectTreeNodeAfterUpdate(); if(typeof applyTreeSelectionHighlight==='function') applyTreeSelectionHighlight(); if(typeof initDescriptionExpand==='function'){initDescriptionExpand(); setTimeout(initDescriptionExpand,300);} if(typeof updateBrowserUrlAfterNavigation==='function') updateBrowserUrlAfterNavigation(window.__pendingUrlCode||''); window.__pendingUrlCode=undefined;}, 0);"
+                                           onerror="var w=document.getElementById('contentPanelsWrapper'); if(w){w.classList.remove('catalog-detail-nav-loading');}">
+                                <f:param name="entityId" value="#{result.id}"/>
+                                <span class="search-results-item-meta">
+                                    <i class="#{searchBean.getEntityIcon(result)} search-results-type-icon" aria-hidden="true"/>
+                                    <span class="search-results-type-text">#{searchBean.getEntityTypeLabel(result)}</span>
+                                    <span class="search-results-meta-sep" aria-hidden="true">·</span>
+                                    <code class="search-results-code">#{result.code}</code>
+                                </span>
+                                <h:outputText value="#{applicationBean.getEntityLabelHtml(result)}"
+                                              escape="false"
+                                              styleClass="search-results-item-label entity-label-html"/>
+                            </p:commandLink>
+                        </ui:repeat>
+                    </h:panelGroup>
+                </div>
+
+                <div class="search-results-pager" role="navigation" aria-label="#{msg['search.results.pagination.aria']}">
+                    <div class="search-results-pager-sizes" role="group" aria-label="#{msg['search.results.pageSize']}">
+                        <span class="search-results-pager-sizes-label">#{msg['search.results.pageSize']}</span>
+                        <div class="search-results-pager-sizes-track">
+                            <ui:repeat value="#{searchBean.searchResultsPageSizeOptions}" var="sizeOpt">
+                                <p:commandLink action="#{searchBean.applySearchResultsPageSizeFromParam}"
+                                               process="@this"
+                                               update="searchResultsForm"
+                                               styleClass="search-results-pager-size #{searchBean.isSearchResultsPageSizeSelected(sizeOpt) ? 'is-active' : ''}"
+                                               title="#{msg['search.results.pageSize.option']} #{sizeOpt}">
+                                    <f:param name="pageSize" value="#{sizeOpt}"/>
+                                    <span class="search-results-pager-size-value">#{sizeOpt}</span>
+                                </p:commandLink>
+                            </ui:repeat>
+                        </div>
+                    </div>
+
+                    <div class="search-results-pager-nav">
+                        <p:commandButton type="button"
+                                         icon="pi pi-chevron-left"
+                                         styleClass="search-results-pager-btn search-results-pager-btn--prev"
+                                         process="@this"
+                                         update="searchResultsForm"
+                                         action="#{searchBean.searchResultsPreviousPage()}"
+                                         disabled="#{searchBean.searchResultsFirstPage or searchBean.searchResultsTotalPages le 1}"
+                                         title="#{msg['list.pagination.previous']}"/>
+
+                        <div class="search-results-pager-center" aria-live="polite">
+                            <span class="search-results-pager-page">
+                                #{msg['list.pagination.pageWord']}
+                                <strong>#{searchBean.searchResultsCurrentPage}</strong>
+                                <span class="search-results-pager-page-of">#{msg['search.results.of']}</span>
+                                <strong>#{searchBean.searchResultsTotalPages gt 0 ? searchBean.searchResultsTotalPages : 1}</strong>
+                            </span>
+                            <ui:fragment rendered="#{searchBean.searchResultsCount gt 0}">
+                                <span class="search-results-pager-range">
+                                    #{searchBean.searchResultsPageFrom}–#{searchBean.searchResultsPageTo}
+                                    #{msg['search.results.of']}
+                                    #{searchBean.searchResultsCount}
+                                </span>
+                            </ui:fragment>
+                        </div>
+
+                        <p:commandButton type="button"
+                                         icon="pi pi-chevron-right"
+                                         styleClass="search-results-pager-btn search-results-pager-btn--next"
+                                         process="@this"
+                                         update="searchResultsForm"
+                                         action="#{searchBean.searchResultsNextPage()}"
+                                         disabled="#{searchBean.searchResultsLastPage or searchBean.searchResultsTotalPages le 1}"
+                                         title="#{msg['list.pagination.next']}"/>
+                    </div>
+                </div>
+            </h:form>
         </ui:fragment>
 
         <ui:fragment rendered="#{not searchBean.hasSearchResults() and searchBean.searchTerm != null and not empty searchBean.searchTerm}">

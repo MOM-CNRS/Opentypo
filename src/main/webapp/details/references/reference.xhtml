@@ -243,7 +243,7 @@
                                                 </div>
                                             </ui:fragment>
 
-                                            <ui:fragment rendered="#{applicationBean.showFieldWithValue(referenceBean.getReferenceGestionnairesDisplayNames(applicationBean.selectedEntity))}">
+                                            <ui:fragment rendered="#{applicationBean.showFieldWithValue(referenceBean.selectedReferenceGestionnairesDisplayNames)}">
                                                 <div class="concept-info-grid-band description-typo-band">
                                                     <div class="concept-info-grid concept-info-grid--one-column concept-info-grid--nested description-typo-band-grid">
                                                         <h:panelGroup styleClass="concept-info-item description-typo-field description-typo-field--solo" layout="block">
@@ -252,15 +252,15 @@
                                                                 <span>#{msg['reference.meta.managers.label']}</span>
                                                             </div>
                                                             <div class="concept-info-value bibliographie-container reference-gestionnaires-value">
-                                                                <ui:fragment rendered="#{not empty referenceBean.getReferenceGestionnairesDisplayNames(applicationBean.selectedEntity)}">
-                                                                    <ui:repeat value="#{referenceBean.getReferenceGestionnairesDisplayNames(applicationBean.selectedEntity)}" var="gestionnaire">
+                                                                <ui:fragment rendered="#{not empty referenceBean.selectedReferenceGestionnairesDisplayNames}">
+                                                                    <ui:repeat value="#{referenceBean.selectedReferenceGestionnairesDisplayNames}" var="gestionnaire">
                                                                         <span class="bibliographie-badge">
                                                                             <span class="bibliographie-badge-text">#{gestionnaire}</span>
                                                                         </span>
                                                                     </ui:repeat>
                                                                 </ui:fragment>
                                                                 <h:outputText value="#{msg['reference.meta.managers.empty']}"
-                                                                              rendered="#{empty referenceBean.getReferenceGestionnairesDisplayNames(applicationBean.selectedEntity)}"
+                                                                              rendered="#{empty referenceBean.selectedReferenceGestionnairesDisplayNames}"
                                                                               styleClass="bibliographie-empty" />
                                                             </div>
                                                         </h:panelGroup>

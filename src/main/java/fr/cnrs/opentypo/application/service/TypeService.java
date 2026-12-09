@@ -82,10 +82,12 @@ public class TypeService implements Serializable {
     }
 
     private List<Entity> loadTypesOrdered(Entity parent, String typeCode) {
-        List<EntityRelation> relations = entityRelationRepository.findRelationsByParentAndTypeOrdered(parent, typeCode);
-        return relations.stream()
-                .map(EntityRelation::getChild)
-                .collect(Collectors.toList());
+        if (parent == null || parent.getId() == null || typeCode == null) {
+            return new ArrayList<>();
+        }
+        // Précharge type / metadata / labels (évite listes vides / proxies non initialisés en vue).
+        List<Entity> children = entityRelationRepository.findChildrenByParentAndTypeOrdered(parent, typeCode);
+        return children != null ? new ArrayList<>(children) : new ArrayList<>();
     }
 
     /**

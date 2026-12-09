@@ -76,9 +76,9 @@
                                    update="#{applicationBean.catalogListNavigationAjaxUpdate}"
                                    pt:data-entity-code="#{reference.code}"
                                    onclick="window.__pendingUrlCode = this.getAttribute('data-entity-code') || '';"
-                                   onstart="showLoading('#{msg['list.references.loading']}', 'spinner');"
-                                   oncomplete="setTimeout(function(){hideLoading(); if(typeof window.scrollToTopAll==='function') window.scrollToTopAll(); selectTreeNodeAfterUpdate(); if(typeof applyTreeSelectionHighlight==='function') applyTreeSelectionHighlight(); if(typeof updateBrowserUrlAfterNavigation==='function') updateBrowserUrlAfterNavigation(window.__pendingUrlCode||''); window.__pendingUrlCode=undefined;}, 0);"
-                                   onerror="forceHideLoading();"
+                                   onstart="var w=document.getElementById('contentPanelsWrapper'); if(w){w.classList.add('catalog-detail-nav-loading');}"
+                                   oncomplete="setTimeout(function(){ var w=document.getElementById('contentPanelsWrapper'); if(w){w.classList.remove('catalog-detail-nav-loading');} if(typeof window.scrollToTopAll==='function') window.scrollToTopAll(); if(typeof selectTreeNodeAfterUpdate==='function') selectTreeNodeAfterUpdate(); if(typeof applyTreeSelectionHighlight==='function') applyTreeSelectionHighlight(); if(typeof updateBrowserUrlAfterNavigation==='function') updateBrowserUrlAfterNavigation(window.__pendingUrlCode||''); window.__pendingUrlCode=undefined;}, 0);"
+                                   onerror="var w=document.getElementById('contentPanelsWrapper'); if(w){w.classList.remove('catalog-detail-nav-loading');}"
                                    styleClass="collection-panel collection-panel--clickable"
                                    title="#{applicationBean.getEntityLabelPlainText(reference)}">
                         <div class="collection-panel-header">

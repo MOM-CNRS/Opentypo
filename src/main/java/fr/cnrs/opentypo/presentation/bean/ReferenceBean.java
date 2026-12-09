@@ -44,7 +44,9 @@ import java.io.IOException;
 import java.io.Serializable;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -216,7 +218,18 @@ public class ReferenceBean implements Serializable {
     }
 
     /**
+     * Gestionnaires du référentiel sélectionné (1 eval EL côté fiche — évite 4× la même requête).
+     */
+    public List<String> getSelectedReferenceGestionnairesDisplayNames() {
+        if (applicationBean == null) {
+            return List.of();
+        }
+        return getReferenceGestionnairesDisplayNames(applicationBean.getSelectedEntity());
+    }
+
+    /**
      * Retourne la liste des noms affichables des gestionnaires du référentiel (rôle "Gestionnaire de référentiel").
+     * Charge les utilisateurs en lot (pas de N+1 {@code findById}).
      */
     public List<String> getReferenceGestionnairesDisplayNames(Entity reference) {
         if (reference == null || reference.getId() == null || userPermissionRepository == null) {
@@ -232,13 +245,29 @@ public class ReferenceBean implements Serializable {
             cachedReferenceGestionnaires = List.of();
             return List.of();
         }
-        List<String> names = userIds.stream()
-                .map(this::getUtilisateurDisplayName)
-                .filter(name -> name != null && !name.isBlank())
-                .toList();
+        List<String> names = new ArrayList<>();
+        if (utilisateurRepository != null) {
+            Map<Long, Utilisateur> byId = new HashMap<>();
+            for (Utilisateur u : utilisateurRepository.findAllById(userIds)) {
+                if (u != null && u.getId() != null) {
+                    byId.put(u.getId(), u);
+                }
+            }
+            for (Long userId : userIds) {
+                Utilisateur u = byId.get(userId);
+                if (u == null) {
+                    continue;
+                }
+                String name = ((u.getPrenom() != null ? u.getPrenom() : "") + " "
+                        + (u.getNom() != null ? u.getNom() : "")).trim();
+                if (!name.isBlank()) {
+                    names.add(name);
+                }
+            }
+        }
         cachedReferenceGestionnairesEntityId = reference.getId();
-        cachedReferenceGestionnaires = names;
-        return names;
+        cachedReferenceGestionnaires = List.copyOf(names);
+        return cachedReferenceGestionnaires;
     }
 
     private void invalidateReferenceGestionnairesCache(Long entityId) {

@@ -10,6 +10,7 @@ import fr.cnrs.opentypo.infrastructure.persistence.EntityRepository;
 import fr.cnrs.opentypo.presentation.i18n.JsfMessages;
 import jakarta.annotation.PostConstruct;
 import jakarta.enterprise.context.SessionScoped;
+import jakarta.faces.context.FacesContext;
 import jakarta.inject.Inject;
 import jakarta.inject.Named;
 import jakarta.inject.Provider;
@@ -65,6 +66,13 @@ public class SearchBean implements Serializable {
     private List<Entity> references;
     private List<Entity> collections;
     private List<Entity> searchResults = new ArrayList<>(); // Résultats de la recherche
+
+    /** Page courante des résultats (1-based). */
+    private int searchResultsCurrentPage = 1;
+    /** Taille de page sélectionnable : 20, 50 ou 100. */
+    private int searchResultsPageSize = 20;
+    private static final List<Integer> SEARCH_RESULTS_PAGE_SIZE_OPTIONS = List.of(20, 50, 100);
+
 
     @PostConstruct
     public void init() {
@@ -324,6 +332,7 @@ public class SearchBean implements Serializable {
         try {
             syncStatutFilterForAuthentication();
             searchResults = new ArrayList<>();
+            searchResultsCurrentPage = 1;
 
             if (searchTerm == null || searchTerm.trim().isEmpty()) {
                 log.warn("Terme de recherche vide");
@@ -362,11 +371,164 @@ public class SearchBean implements Serializable {
                     security,
                     500);
 
+            searchResultsCurrentPage = 1;
             log.info("Recherche effectuée : {} résultats trouvés", searchResults.size());
 
         } catch (Exception e) {
             log.error("Erreur lors de la recherche", e);
             searchResults = new ArrayList<>();
+            searchResultsCurrentPage = 1;
+        }
+    }
+
+    /** Page courante des résultats affichés dans le panneau droit. */
+    public List<Entity> getPaginatedSearchResults() {
+        if (searchResults == null || searchResults.isEmpty()) {
+            return List.of();
+        }
+        int pageSize = getEffectiveSearchResultsPageSize();
+        int totalPages = getSearchResultsTotalPages();
+        if (searchResultsCurrentPage > totalPages) {
+            searchResultsCurrentPage = Math.max(1, totalPages);
+        }
+        if (searchResultsCurrentPage < 1) {
+            searchResultsCurrentPage = 1;
+        }
+        int from = (searchResultsCurrentPage - 1) * pageSize;
+        if (from >= searchResults.size()) {
+            searchResultsCurrentPage = 1;
+            from = 0;
+        }
+        int to = Math.min(from + pageSize, searchResults.size());
+        return searchResults.subList(from, to);
+    }
+
+    public int getSearchResultsTotalPages() {
+        int size = getSearchResultsCount();
+        int pageSize = getEffectiveSearchResultsPageSize();
+        return size == 0 ? 0 : (int) Math.ceil((double) size / pageSize);
+    }
+
+    public int getSearchResultsPageFrom() {
+        if (getSearchResultsCount() == 0) {
+            return 0;
+        }
+        return (searchResultsCurrentPage - 1) * getEffectiveSearchResultsPageSize() + 1;
+    }
+
+    public int getSearchResultsPageTo() {
+        if (searchResults == null || searchResults.isEmpty()) {
+            return 0;
+        }
+        return Math.min(searchResultsCurrentPage * getEffectiveSearchResultsPageSize(), searchResults.size());
+    }
+
+    public void searchResultsGoToPage(int page) {
+        int total = getSearchResultsTotalPages();
+        if (page >= 1 && page <= total) {
+            searchResultsCurrentPage = page;
+        }
+    }
+
+    public void searchResultsNextPage() {
+        searchResultsGoToPage(searchResultsCurrentPage + 1);
+    }
+
+    public void searchResultsPreviousPage() {
+        searchResultsGoToPage(searchResultsCurrentPage - 1);
+    }
+
+    public boolean isSearchResultsFirstPage() {
+        return searchResultsCurrentPage <= 1;
+    }
+
+    public boolean isSearchResultsLastPage() {
+        return searchResultsCurrentPage >= getSearchResultsTotalPages();
+    }
+
+    public int getSearchResultsCurrentPage() {
+        return searchResultsCurrentPage;
+    }
+
+    public int getSearchResultsPageSize() {
+        return getEffectiveSearchResultsPageSize();
+    }
+
+    public void setSearchResultsPageSize(int searchResultsPageSize) {
+        int normalized = normalizeSearchResultsPageSize(searchResultsPageSize);
+        if (this.searchResultsPageSize != normalized) {
+            this.searchResultsPageSize = normalized;
+            this.searchResultsCurrentPage = 1;
+        }
+    }
+
+    public List<Integer> getSearchResultsPageSizeOptions() {
+        return SEARCH_RESULTS_PAGE_SIZE_OPTIONS;
+    }
+
+    public List<SelectItem> getSearchResultsPageSizeItems() {
+        List<SelectItem> items = new ArrayList<>();
+        for (Integer size : SEARCH_RESULTS_PAGE_SIZE_OPTIONS) {
+            items.add(new SelectItem(size, String.valueOf(size)));
+        }
+        return items;
+    }
+
+    /** Changement de taille de page depuis le panneau résultats. */
+    public void onSearchResultsPageSizeChange() {
+        this.searchResultsPageSize = normalizeSearchResultsPageSize(this.searchResultsPageSize);
+        this.searchResultsCurrentPage = 1;
+    }
+
+    /** Applique une taille de page via f:param {@code pageSize} (boutons segmentés). */
+    public void applySearchResultsPageSizeFromParam() {
+        FacesContext fc = FacesContext.getCurrentInstance();
+        if (fc == null) {
+            return;
+        }
+        String raw = fc.getExternalContext().getRequestParameterMap().get("pageSize");
+        if (raw == null || raw.isBlank()) {
+            return;
+        }
+        try {
+            setSearchResultsPageSize(Integer.parseInt(raw.trim()));
+        } catch (NumberFormatException ignored) {
+            // ignore
+        }
+    }
+
+    public boolean isSearchResultsPageSizeSelected(int size) {
+        return getEffectiveSearchResultsPageSize() == size;
+    }
+
+    private int getEffectiveSearchResultsPageSize() {
+        return normalizeSearchResultsPageSize(searchResultsPageSize);
+    }
+
+    private static int normalizeSearchResultsPageSize(int size) {
+        if (SEARCH_RESULTS_PAGE_SIZE_OPTIONS.contains(size)) {
+            return size;
+        }
+        return 20;
+    }
+
+    /**
+     * Action au clic résultat : lit {@code entityId} (f:param), fiable avec ui:repeat.
+     */
+    public void showPendingSearchResult() {
+        FacesContext fc = FacesContext.getCurrentInstance();
+        if (fc == null) {
+            return;
+        }
+        String idParam = fc.getExternalContext().getRequestParameterMap().get("entityId");
+        if (idParam == null || idParam.isBlank()) {
+            log.warn("Clic résultat recherche sans entityId");
+            return;
+        }
+        try {
+            showEntityDetailById(Long.parseLong(idParam.trim()));
+        } catch (NumberFormatException ex) {
+            log.warn("entityId résultat recherche invalide: {}", idParam);
         }
     }
 
@@ -417,84 +579,77 @@ public class SearchBean implements Serializable {
     }
     
     /**
-     * Affiche les détails d'une entité depuis les résultats de recherche
+     * Affiche la fiche depuis un résultat de recherche (par id — navigation shell légère).
      */
-    public void showEntityDetail(Entity entity) {
-        if (entity == null || entity.getEntityType() == null) {
+    public void showEntityDetailById(Long entityId) {
+        if (entityId == null) {
             return;
         }
-        
+        Entity stub = new Entity();
+        stub.setId(entityId);
+        // Type inconnu ici : navigateToCatalogEntity résout le type + shell.
+        // Pour collection, on a besoin du type — fallback via repository si présent dans les résultats.
+        Entity fromResults = findSearchResultById(entityId);
+        showEntityDetail(fromResults != null ? fromResults : stub);
+    }
+
+    private Entity findSearchResultById(Long entityId) {
+        if (entityId == null || searchResults == null) {
+            return null;
+        }
+        return searchResults.stream()
+                .filter(e -> e != null && entityId.equals(e.getId()))
+                .findFirst()
+                .orElse(null);
+    }
+
+    /**
+     * Affiche les détails d'une entité depuis les résultats de recherche.
+     * Navigation shell + lazy (pas de FULL / pas de parcours O(n) des collections).
+     */
+    public void showEntityDetail(Entity entity) {
+        if (entity == null || entity.getId() == null) {
+            return;
+        }
+
         ApplicationBean appBean = applicationBeanProvider.get();
         TreeBean treeBean = treeBeanProvider.get();
         if (appBean == null) {
             return;
         }
-        
-        String entityTypeCode = entity.getEntityType().getCode();
-        
-        // Appeler la méthode appropriée selon le type d'entité
+
+        String entityTypeCode = entity.getEntityType() != null ? entity.getEntityType().getCode() : null;
+
         if (EntityConstants.ENTITY_TYPE_COLLECTION.equals(entityTypeCode)) {
             collectionBeanProvider.get().showCollectionDetail(appBean, entity);
-            // Initialiser l'arbre avec la collection comme racine
             if (treeBean != null) {
                 treeBean.initializeTreeWithEntity(entity);
             }
-        } else if (EntityConstants.ENTITY_TYPE_REFERENCE.equals(entityTypeCode)) {
-            // Pour une référence, trouver la collection parente et construire l'arbre à partir de celle-ci
-            Entity parentCollection = null;
-            try {
-                // Chercher la collection parente via les relations
-                List<Entity> parents = entityRelationRepository.findParentsByChild(entity);
-                if (parents != null && !parents.isEmpty()) {
-                    for (Entity parent : parents) {
-                        if (parent != null && parent.getEntityType() != null &&
-                            EntityConstants.ENTITY_TYPE_COLLECTION.equals(parent.getEntityType().getCode())) {
-                            parentCollection = parent;
-                            break;
-                        }
-                    }
-                }
-            } catch (Exception e) {
-                log.error("Erreur lors de la recherche de la collection parente pour la référence : {}", 
-                         entity.getCode(), e);
-            }
-            
-            // Afficher les détails de la référence
-            appBean.showReferenceDetail(entity);
-            
-            // Construire l'arbre en partant de la collection parente
-            if (treeBean != null && parentCollection != null) {
-                treeBean.initializeTreeWithEntity(parentCollection);
-            } else if (treeBean != null) {
-                // Si on ne trouve pas la collection parente, essayer de trouver via les collections chargées
-                if (collections == null || collections.isEmpty()) {
-                    loadCollections();
-                }
-                // Chercher dans les collections chargées si la référence est liée
-                for (Entity collection : collections) {
-                    if (collection != null) {
-                        try {
-                            List<Entity> refs = entityRelationRepository.findChildrenByParentAndType(
-                                collection, EntityConstants.ENTITY_TYPE_REFERENCE);
-                            if (refs != null && refs.stream().anyMatch(r -> 
-                                r != null && r.getCode() != null && r.getCode().equals(entity.getCode()))) {
-                                treeBean.initializeTreeWithEntity(collection);
-                                break;
-                            }
-                        } catch (Exception e) {
-                            log.debug("Erreur lors de la vérification de la relation collection-référence", e);
-                        }
-                    }
-                }
-            }
-        } else if (EntityConstants.ENTITY_TYPE_CATEGORY.equals(entityTypeCode)) {
-            appBean.showCategoryDetail(entity);
-        } else if (EntityConstants.ENTITY_TYPE_GROUP.equals(entityTypeCode)) {
-            appBean.showGroupe(entity);
-        } else if (EntityConstants.ENTITY_TYPE_SERIES.equals(entityTypeCode)) {
-            appBean.showSerie(entity);
-        } else if (EntityConstants.ENTITY_TYPE_TYPE.equals(entityTypeCode)) {
-            appBean.showType(entity);
+            return;
+        }
+
+        // Fiche via shell catalogue (enfants / FULL / Zotero en lazy).
+        appBean.navigateToCatalogEntity(entity.getId());
+
+        // Aligner la racine d'arbre sur la collection du fil d'Ariane (évite le fallback N collections).
+        if (treeBean == null) {
+            return;
+        }
+        List<Entity> path = appBean.getBreadCrumbElements();
+        if (path == null || path.isEmpty()) {
+            return;
+        }
+        Entity pathRoot = path.get(0);
+        Long rootId = null;
+        if (treeBean.getRoot() != null && treeBean.getRoot().getData() instanceof Entity rootEntity) {
+            rootId = rootEntity.getId();
+        }
+        if (pathRoot != null && pathRoot.getId() != null && !pathRoot.getId().equals(rootId)) {
+            treeBean.initializeTreeWithEntity(pathRoot);
+        }
+        Entity selected = appBean.getSelectedEntity();
+        if (selected != null) {
+            treeBean.expandPathAndSelectEntity(selected, path);
         }
     }
     
